@@ -1,0 +1,1693 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>여권 판독</title>
+<meta name="theme-color" content="#6E1F2F">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%236E1F2F'/%3E%3Crect x='17' y='12' width='30' height='40' rx='4' fill='none' stroke='%23D4B068' stroke-width='3'/%3E%3Ccircle cx='32' cy='29' r='7' fill='none' stroke='%23D4B068' stroke-width='3'/%3E%3Cpath d='M23 44h18' stroke='%23D4B068' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --paper:#F1F2EE; --surface:#FFFFFF; --sunk:#F6F7F4; --ink:#17233F; --muted:#626C7B; --line:#DDE1D8;
+  --cover:#6E1F2F; --cover-ink:#F4E9DA; --foil:#B08A3E;
+  --ok:#2C6A4D; --ok-bg:#E2F0E8; --warn:#9A4E14; --warn-bg:#FBEEDF; --bad:#A12A2A; --bad-bg:#F8E3E3;
+  --kakao:#FEE500; --kakao-ink:#191919;
+  --shadow:0 1px 2px rgba(23,35,63,.05),0 6px 20px rgba(23,35,63,.06);
+  --sans:"IBM Plex Sans KR",system-ui,-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"Roboto Mono",Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0F1318; --surface:#181D25; --sunk:#141920; --ink:#E8EBF1; --muted:#9AA3B2; --line:#2A313C;
+    --cover:#561723; --cover-ink:#F2E3CF; --foil:#D4B068;
+    --ok:#7CC4A0; --ok-bg:#1B2D25; --warn:#E6A86E; --warn-bg:#33261A; --bad:#F09090; --bad-bg:#3A1E1E;
+    --shadow:0 1px 2px rgba(0,0,0,.3);
+    color-scheme:dark;
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.5;padding-top:env(safe-area-inset-top,0px)}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--foil);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:860px;margin:0 auto}
+
+.top{background:var(--cover);color:var(--cover-ink);padding:18px 18px 0}
+.brand{display:flex;align-items:center;gap:10px}
+h1{margin:0;font-size:1.45rem;font-weight:700;letter-spacing:-.01em}
+.tag{font-family:var(--mono);font-size:.68rem;letter-spacing:.06em;padding:2px 8px;border:1px solid color-mix(in srgb,var(--foil) 60%,transparent);color:var(--foil);border-radius:999px}
+.sub{margin:4px 0 12px;font-size:.86rem;opacity:.82}
+.mrz-strip{font-family:var(--mono);font-size:clamp(.58rem,2.4vw,.82rem);letter-spacing:.08em;line-height:1.5;color:var(--foil);white-space:pre;overflow:hidden;padding:8px 0 10px;border-top:1px solid color-mix(in srgb,var(--foil) 35%,transparent)}
+
+main{padding:16px 16px 132px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
+
+.trip{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px}
+.trip h2{grid-column:1/-1;margin:0;font-size:.95rem;display:flex;align-items:center;gap:8px}
+.trip h2 svg{width:18px;height:18px;color:var(--foil)}
+.fld{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fld span{font-size:.74rem;color:var(--muted);font-weight:500}
+.fld.wide{grid-column:1/-1}
+.fld input,.fld textarea{border:1px solid var(--line);background:var(--sunk);border-radius:11px;padding:10px 11px;font-size:.98rem;min-width:0;width:100%;transition:border-color .15s,box-shadow .15s}
+.fld textarea{resize:vertical;min-height:84px;line-height:1.5}
+.fld input:focus,.fld textarea:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 14%,transparent);background:var(--surface)}
+.fld input.mono{font-family:var(--mono);font-size:.84rem;letter-spacing:.02em}
+.tfoot{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:2px}
+.sheet .trip{border:0;box-shadow:none;padding:12px 0 0;background:transparent}
+
+.titem{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;padding:14px;border-bottom:1px solid var(--line);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.titem:last-child{border-bottom:0}
+.titem:active{background:var(--sunk)}
+.tcal{border-radius:12px;background:var(--cover);color:var(--cover-ink);text-align:center;padding:7px 0 6px;line-height:1.2}
+.tcal b{display:block;font-family:var(--mono);font-size:1rem}
+.tcal span{font-size:.7rem;opacity:.85}
+.titem.past .tcal{background:color-mix(in srgb,var(--muted) 60%,var(--surface));color:var(--surface)}
+
+.dhead{position:sticky;top:0;z-index:15;display:flex;align-items:center;gap:8px;margin:0 -16px 12px;padding:10px 16px;background:color-mix(in srgb,var(--paper) 94%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.savestate{font-size:.8rem;color:var(--muted)}
+.savestate.un{color:var(--warn);font-weight:600}
+.btn-save.dirty{background:var(--foil);border-color:var(--foil);color:#1b1406;box-shadow:0 6px 16px color-mix(in srgb,var(--foil) 35%,transparent)}
+.tsum{padding:14px}
+.tsh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.tsh .sname{font-size:1.15rem}
+
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;margin:14px 0 4px;background:color-mix(in srgb,var(--line) 55%,var(--paper));border-radius:15px}
+.seg button{border:0;background:transparent;border-radius:12px;min-height:42px;font-weight:600;font-size:.9rem;color:var(--muted);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.seg button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.seg .n{display:inline-block;min-width:20px;padding:0 6px;margin-left:5px;border-radius:999px;background:var(--ink);color:var(--paper);font-size:.7rem;line-height:18px;font-family:var(--mono);vertical-align:1px}
+.seg button:not([aria-selected="true"]) .n{background:color-mix(in srgb,var(--muted) 30%,transparent);color:var(--ink)}
+.seg .n:empty{display:none}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 16px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:.95rem;line-height:1.2;text-align:center;cursor:pointer;transition:transform .08s,background .15s,box-shadow .15s,opacity .15s;-webkit-tap-highlight-color:transparent;position:relative;text-decoration:none}
+.btn:active{transform:scale(.97)}
+.btn svg{width:18px;height:18px;flex:none}
+.btn-primary{background:var(--ink);border-color:var(--ink);color:var(--paper);box-shadow:0 6px 16px color-mix(in srgb,var(--ink) 22%,transparent)}
+.btn-kakao{background:var(--kakao);border-color:var(--kakao);color:var(--kakao-ink)}
+.btn-ok{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.btn-danger{background:var(--bad);border-color:var(--bad);color:var(--surface)}
+.btn-ghost{background:transparent;border-color:transparent;box-shadow:none}
+.btn.danger{color:var(--bad)}
+.btn-sm{min-height:38px;padding:6px 13px;border-radius:11px;font-size:.87rem}
+.btn:disabled{opacity:.38;cursor:not-allowed;box-shadow:none;transform:none}
+.icon-btn{width:40px;height:40px;flex:none;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .08s}
+.icon-btn:active{transform:scale(.94)}
+.icon-btn svg{width:19px;height:19px}
+.icon-btn.sm{width:34px;height:34px;border-radius:10px;color:var(--muted)}
+.icon-btn.sm svg{width:16px;height:16px}
+.icon-btn.danger{color:var(--bad)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+input[type=checkbox]{width:22px;height:22px;margin:0;accent-color:var(--ink);cursor:pointer;flex:none}
+
+.notice{margin-bottom:12px;padding:12px 14px;border-radius:12px;background:var(--bad-bg);color:var(--bad);font-size:.9rem}
+.notice.info{background:color-mix(in srgb,var(--ink) 8%,var(--surface));color:var(--ink)}
+
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.actions .btn{min-height:64px;flex-direction:column;gap:5px;font-size:.92rem}
+.actions .btn svg{width:22px;height:22px}
+.tips{margin-top:16px;padding:16px 18px;color:var(--muted);font-size:.9rem;border-style:dashed;box-shadow:none;background:transparent}
+.tips h2{margin:0 0 6px;font-size:.95rem;color:var(--ink)}
+.tips ol{margin:0;padding-left:1.15em}
+.tips li{margin:3px 0}
+.sechead{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:20px 2px 10px}
+.sechead h2{margin:0;font-size:1.08rem}
+.sechead.first{margin-top:4px}
+.meta{margin:2px 0 0;font-size:.8rem;color:var(--muted)}
+.stack{display:grid;gap:12px}
+@media (min-width:720px){#reviewList{grid-template-columns:1fr 1fr;align-items:start}}
+.rcard{padding:14px}
+.rcard.editing{border-color:var(--foil);box-shadow:0 0 0 1px var(--foil),var(--shadow)}
+.rhead{display:flex;gap:12px}
+.thumb{width:76px;height:54px;border-radius:9px;object-fit:cover;background:var(--line);flex:none;display:block}
+.rbody{min-width:0;flex:1}
+.rmrz{margin-top:12px;font-family:var(--mono);font-size:clamp(.54rem,2.25vw,.72rem);letter-spacing:.04em;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:8px 10px;white-space:pre;overflow-x:auto}
+.issue{margin:8px 0 0;font-size:.84rem;color:var(--warn)}
+.err{margin:10px 0 0;font-size:.88rem;color:var(--bad)}
+
+.cname{font-weight:700;font-size:1.04rem;line-height:1.3;word-break:break-word}
+.cen{font-weight:500;font-size:.78rem;color:var(--muted);margin-left:7px;letter-spacing:.03em}
+.cline{font-size:.85rem;color:var(--muted);margin-top:2px;word-break:break-word}
+.cline.mono{font-family:var(--mono);font-size:.78rem;letter-spacing:.01em}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.chips:empty{display:none}
+.chip{font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:999px;line-height:1.5}
+.c-ok{background:var(--ok-bg);color:var(--ok)}
+.c-warn{background:var(--warn-bg);color:var(--warn)}
+.c-bad{background:var(--bad-bg);color:var(--bad)}
+.c-idle{background:color-mix(in srgb,var(--muted) 16%,transparent);color:var(--muted)}
+.spinner{display:inline-block;width:11px;height:11px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px;margin-right:3px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.listcard{overflow:hidden}
+.listbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:var(--sunk);border-bottom:1px solid var(--line);font-size:.84rem;color:var(--muted)}
+.listbar label{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:600;cursor:pointer}
+.crow{display:grid;grid-template-columns:auto 22px 1fr auto;gap:10px;align-items:start;padding:14px;border-bottom:1px solid var(--line)}
+.crow:last-child{border-bottom:0}
+.crow .inc{padding-top:2px}
+.cno{font-family:var(--mono);font-size:.78rem;color:var(--muted);text-align:right;padding-top:4px}
+.cact{display:flex;gap:6px}
+.crow.excluded .cbody,.crow.excluded .cno{opacity:.42}
+.crow.excluded .cname{text-decoration:line-through;text-decoration-thickness:1px}
+.crow.editing{display:block;background:color-mix(in srgb,var(--foil) 7%,var(--surface));box-shadow:inset 3px 0 0 var(--foil)}
+.ehead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ehead strong{font-size:.98rem}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.mrzbox{grid-column:1/-1;border:1px dashed var(--line);border-radius:12px;padding:0 12px}
+.mrzbox summary{padding:10px 0;font-size:.84rem;color:var(--muted);cursor:pointer}
+.mrzbox[open]{padding-bottom:12px}
+.mrzbox .fld{margin-top:8px}
+.hint{margin:8px 0 0;font-size:.78rem;color:var(--muted)}
+.efoot{display:flex;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap}
+.sp{flex:1}
+.empty{padding:30px 18px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:18px;font-size:.9rem}
+
+.warnbox{margin:0 0 12px;padding:12px 14px;border-radius:14px;background:var(--warn-bg);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 30%,transparent);font-size:.86rem}
+.warnbox strong{display:block;margin-bottom:3px;font-size:.9rem}
+.warnbox ul{margin:6px 0 0;padding-left:1.1em}
+
+.inssum{display:grid;grid-template-columns:1.3fr 1.7fr .7fr;margin-bottom:12px;overflow:hidden}
+.inssum div{padding:12px 14px;border-right:1px solid var(--line);min-width:0}
+.inssum div:last-child{border-right:0}
+.inssum span{display:block;font-size:.72rem;color:var(--muted);font-weight:500}
+.inssum strong{display:block;font-size:.9rem;font-weight:600;word-break:break-word}
+.inssum em{font-style:normal;color:var(--bad);font-weight:500}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.88rem;white-space:nowrap}
+th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line)}
+th{font-size:.74rem;font-weight:600;color:var(--muted);background:var(--sunk);letter-spacing:.02em}
+tbody tr:last-child td{border-bottom:0}
+td.num{font-family:var(--mono);color:var(--muted);font-size:.8rem;width:1%}
+td.mono{font-family:var(--mono);font-size:.82rem}
+td.kn{font-weight:700}
+td.del{width:1%;padding-right:0}
+
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+.bar .wrap{display:grid;gap:8px}
+.bar.b1 .wrap{grid-template-columns:1fr}
+.bar.b3 .wrap{grid-template-columns:1fr 1fr 1.3fr}
+.bar.b3 .btn{flex-direction:column;gap:3px;min-height:58px;padding:6px 8px;font-size:.8rem}
+.bar.b3 .btn svg{width:20px;height:20px}
+.bar.b1 .btn{min-height:52px}
+
+.sheet-back{position:fixed;inset:0;z-index:40;background:rgba(8,12,20,.48)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;max-width:560px;margin:0 auto;max-height:88vh;overflow:auto;background:var(--surface);border-radius:22px 22px 0 0;padding:8px 18px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -12px 40px rgba(0,0,0,.22);animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(28px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}.spinner{animation-duration:2.4s}}
+.grip{width:40px;height:4px;border-radius:4px;background:var(--line);margin:4px auto 12px}
+.shead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.sname{font-size:1.32rem;font-weight:700;line-height:1.25;word-break:break-word}
+.sen{color:var(--muted);font-size:.86rem;letter-spacing:.03em}
+.sdl{display:grid;grid-template-columns:auto 1fr;margin:14px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.sdl dt,.sdl dd{margin:0;padding:9px 12px;border-bottom:1px solid var(--line);font-size:.88rem}
+.sdl dt{color:var(--muted);background:var(--sunk);white-space:nowrap}
+.sdl dd{word-break:break-word}
+.sdl dd.mono{font-family:var(--mono);font-size:.82rem}
+.sdl dd.pre{white-space:pre-wrap}
+.sdl dt:last-of-type,.sdl dd:last-of-type{border-bottom:0}
+.sacts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.sacts.one{grid-template-columns:1fr}
+.pimg{display:block;width:100%;max-height:240px;object-fit:contain;margin-top:12px;border-radius:12px;background:var(--sunk);border:1px solid var(--line)}
+.share-ta{width:100%;min-height:200px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--sunk);font-size:.84rem;line-height:1.55;resize:vertical}
+.sp-note{margin:10px 0 0;font-size:.78rem;color:var(--muted)}
+
+.dlg-back{position:fixed;inset:0;z-index:60;background:rgba(8,12,20,.52)}
+.dlg{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,420px);max-height:86vh;overflow:auto;background:var(--surface);border-radius:20px;padding:20px 18px 16px;box-shadow:0 20px 50px rgba(0,0,0,.32)}
+.dtitle{font-size:1.1rem;font-weight:700;line-height:1.35}
+.dbody{margin-top:8px;font-size:.92rem;color:var(--muted);line-height:1.6}
+.dbody b{color:var(--ink)}
+.dacts{display:grid;gap:8px;margin-top:18px}
+
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:12px;font-size:.88rem;max-width:min(92vw,520px);opacity:0;pointer-events:none;transition:opacity .2s;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast.show{opacity:1}
+.privacy{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
+.cbody[data-act]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.restore{margin-top:12px;display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;font-size:.84rem;color:var(--muted)}
+.hbtn{margin-left:auto;display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,var(--cover-ink) 35%,transparent);background:transparent;color:var(--cover-ink);border-radius:999px;padding:6px 12px;font-size:.82rem;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.hbtn svg{width:16px;height:16px}
+.engine{margin:10px 2px 0}
+.engine b{color:var(--ink);font-weight:600}
+.linkbtn{border:0;background:none;padding:0;color:var(--ink);text-decoration:underline;font-size:inherit;cursor:pointer}
+.sh3{margin:20px 0 0;font-size:.95rem}
+.sheet .fld input[type=password]{font-family:var(--mono);font-size:.86rem}
+.sp-note b{color:var(--ink)}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><h1>여권 판독</h1><span class="tag">ICAO 9303</span><button class="hbtn" id="setBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>설정</button></div>
+    <p class="sub">일정·이력 관리 → 여권 판독 → 고객 리스트 → 보험 가입 명단</p>
+    <div class="mrz-strip" aria-hidden="true">P&lt;UTO&lt;&lt;PASSPORT&lt;&lt;READER&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;
+L898902C36UTO7408122F1204159ZE184226B&lt;&lt;&lt;&lt;&lt;10</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="notice" class="notice" hidden></div>
+
+  <!-- 일정 & 이력관리 -->
+  <section id="v-home">
+    <div class="sechead first"><div><h2>일정 &amp; 이력관리</h2><p class="meta">여행을 만들고, 여행을 눌러 여권 판독·고객 리스트로 들어갑니다</p></div></div>
+    <section class="card trip" id="homeForm" aria-label="여행 정보 입력"></section>
+    <div class="sechead"><div><h2>여행 리스트</h2><p class="meta" id="tripMeta"></p></div></div>
+    <div class="card listcard" id="tripCard" hidden><div id="tripList"></div></div>
+    <div class="empty" id="tripEmpty">아직 여행이 없습니다. 위에서 여행 정보를 입력하고 여행 추가를 누르세요.</div>
+  </section>
+
+  <!-- 여행 상세 (판독) -->
+  <section id="v-trip" hidden>
+    <div class="dhead">
+      <button class="btn btn-sm" id="backBtn" type="button"></button>
+      <span class="sp"></span>
+      <span class="savestate" id="saveState"></span>
+      <button class="btn btn-sm btn-save" id="saveBtn" type="button"></button>
+    </div>
+    <section class="card tsum" id="tripSum"></section>
+
+    <nav class="seg" role="tablist" id="seg">
+      <button role="tab" data-view="scan" aria-selected="true">판독<span class="n" id="nScan"></span></button>
+      <button role="tab" data-view="cust" aria-selected="false">고객 리스트<span class="n" id="nCust"></span></button>
+      <button role="tab" data-view="ins" aria-selected="false">가입신청<span class="n" id="nIns"></span></button>
+    </nav>
+
+    <section id="v-scan">
+      <div class="actions">
+        <label class="btn btn-primary">
+          <input type="file" id="galIn" accept="image/*" multiple>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 16l5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="9" r="1.5"/></svg>
+          사진 업로드
+        </label>
+        <label class="btn">
+          <input type="file" id="camIn" accept="image/*" capture="environment" multiple>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          카메라로 촬영
+        </label>
+      </div>
+      <p class="meta engine" id="engineNote"></p>
+      <section class="card tips" id="tips">
+        <h2>사용 순서</h2>
+        <ol>
+          <li>여권 신원정보면 사진을 여러 장 한꺼번에 올립니다.</li>
+          <li>판독 결과에서 <b>리스트에 추가</b>를 누르거나, 아래 <b>고객 리스트 만들기</b>로 검증 통과분을 한 번에 넣습니다.</li>
+          <li>고객 리스트에서 고객을 눌러 수정·삭제하고, 가입신청에서 뺄 사람은 체크를 풉니다.</li>
+          <li>작업이 끝나면 맨 위 <b>저장</b>을 눌러 여권 사진·고객 리스트·가입신청 명단을 여행에 저장합니다.</li>
+        </ol>
+        <p style="margin:8px 0 0">아래쪽 두 줄의 영문·숫자(MRZ)가 잘리거나 빛에 반사되지 않게 찍어 주세요.</p>
+      </section>
+      <div class="sechead" id="reviewHead" hidden><div><h2>판독 결과</h2><p class="meta">가나다순 · 리스트에 넣지 않은 사진만 보입니다</p></div></div>
+      <div class="warnbox" id="warnReview" hidden></div>
+      <div class="stack" id="reviewList"></div>
+    </section>
+
+    <section id="v-cust" hidden>
+      <div class="sechead">
+        <div><h2>고객 리스트</h2><p class="meta" id="custMeta"></p></div>
+        <button class="btn btn-sm" id="addBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>직접 추가</button>
+      </div>
+      <div class="warnbox" id="warnCust" hidden></div>
+      <div class="card listcard" id="custCard" hidden>
+        <div class="listbar">
+          <label><input type="checkbox" id="allChk">가입신청 포함</label>
+          <span id="selMeta"></span>
+        </div>
+        <div id="custList"></div>
+      </div>
+      <div class="empty" id="custEmpty">아직 고객이 없습니다. 판독 탭에서 여권 사진을 올리거나, 직접 추가를 눌러 입력하세요.</div>
+    </section>
+
+    <section id="v-ins" hidden>
+      <div class="sechead"><div><h2>보험 가입 신청 명단</h2><p class="meta" id="insMeta"></p></div></div>
+      <div class="card inssum" id="insSum"></div>
+      <div class="warnbox" id="warnIns" hidden></div>
+      <div class="card listcard" id="insCard"><div class="tablewrap"><table id="insTable"></table></div></div>
+      <div class="empty" id="insEmpty" hidden>가입신청에 포함된 고객이 없습니다. 고객 리스트에서 체크해 주세요.</div>
+      <div class="restore" id="insRestore" hidden></div>
+    </section>
+  </section>
+
+  <p class="privacy" id="privacy">저장 공간을 준비하는 중입니다…</p>
+</main>
+
+<div class="bar b1" id="bar" hidden><div class="wrap" id="barInner"></div></div>
+<div class="sheet-back" id="sheetBack" hidden></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" hidden></div>
+<div class="dlg-back" id="dlgBack" hidden></div>
+<div class="dlg" id="dlg" role="alertdialog" aria-modal="true" hidden></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const esc = s => (s ?? "").toString().replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const nowIso = () => new Date().toISOString();
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const coll = new Intl.Collator("ko");
+
+let downloads = { save: async ({ filename, data }) => downloadBlob(data, filename) }, store = null, running = false, gen = 0;
+let screen = "home", view = "scan";
+let docs = new Map();                       // 저장된 전체 문서 (id → data)
+// 지금 열어 둔 여행의 작업 상태
+let curId = null, trip = emptyTrip(), review = [], customers = [], insRemoved = new Set();
+let orig = { cust: new Set(), photo: new Map() };
+let chCust = new Set(), chPhoto = new Set(), dirty = false, saving = false;
+const edits = new Map();
+let sheetCtx = null;
+
+function emptyTrip() { return { title: "", group: "", dest: "", start: "", end: "", flight: "", createdAt: "" }; }
+
+const ICON = {
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+  xls: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 10h16M4 15h16M10 10v10"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4C7 4 3 7.2 3 11.1c0 2.5 1.6 4.7 4.1 6l-.9 3.3c-.1.4.3.6.6.4l3.9-2.6c.4 0 .9.1 1.3.1 5 0 9-3.2 9-7.2S17 4 12 4z"/></svg>',
+  right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg>',
+  left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H6M11 6l-6 6 6 6"/></svg>',
+  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4 6.5h.01M4 12h.01M4 17.5h.01" stroke-width="3"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  plane: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 19h19"/><path d="M3.5 13.5l4.2 1.6 3.4-1.3-4.6-6.2 1.9-.7 6.9 4.9 4.5-1.7a1.8 1.8 0 0 1 1.3 3.4L7.6 18.6 3 15.2z"/></svg>'
+};
+
+const FIELDS = [
+  ["koreanName","한글 이름"],["surname","성 (영문)"],["givenNames","이름 (영문)"],["sex","성별 (M/F)"],
+  ["dateOfBirth","생년월일"],["nationality","국적 코드"],["nationalityName","국적"],["passportNumber","여권번호"],
+  ["dateOfIssue","발급일"],["dateOfExpiry","만료일"],["issuingCountry","발급국 코드"],["issuingAuthority","발급기관",true],
+  ["personalNumber","개인번호"],["placeOfBirth","출생지"]
+];
+const MONO = new Set(["passportNumber","dateOfBirth","dateOfIssue","dateOfExpiry","nationality","issuingCountry","personalNumber"]);
+const UPPER = new Set(["surname","givenNames","passportNumber","nationality","issuingCountry","personalNumber"]);
+const DATES = new Set(["dateOfBirth","dateOfIssue","dateOfExpiry"]);
+
+const PROMPT = `You are a passport data-page reader. The attached image is a photo of a passport identity page (any country). Read it following ICAO Doc 9303 (TD3 format).
+Rules:
+- Transcribe the two machine-readable zone (MRZ) lines at the bottom character by character. Each TD3 line is exactly 44 characters, using '<' as filler. Common OCR traps: 0/O, 1/I, 5/S, 8/B, 2/Z — in number fields use digits, in name/country fields use letters.
+- Also read the visual inspection zone (printed fields).
+- Never guess printed values. If a value is unreadable or absent, use "".
+- Dates as YYYY-MM-DD. surname/givenNames in Latin capitals exactly as printed (no '<').
+- koreanName: the holder's full name in Hangul, surname first, no spaces for Korean names (e.g. "홍길동"). If a Hangul name is printed on the page, copy it exactly and set koreanNameSource to "printed". Otherwise transliterate the printed Latin name into Hangul the way it is usually written in Korean, surname first with a space (e.g. SMITH / JOHN → "스미스 존"; TANAKA / HIROSHI → "다나카 히로시") and set koreanNameSource to "transliterated".
+- nationalityName: country name in Korean (e.g. "대한민국", "미국", "일본").
+- issues: a short Korean note on reading problems (blur, glare, cropped MRZ), or "".
+- If the image is not a passport data page, set isPassport to false.
+Reply with only this JSON object:
+{"isPassport":true,"mrzLine1":"","mrzLine2":"","koreanName":"","koreanNameSource":"","surname":"","givenNames":"","sex":"","dateOfBirth":"","nationality":"","nationalityName":"","passportNumber":"","dateOfIssue":"","dateOfExpiry":"","issuingCountry":"","issuingAuthority":"","personalNumber":"","placeOfBirth":"","issues":""}`;
+
+/* ---------- 확인 창 (브라우저 confirm 대신) ---------- */
+let dlgResolve = null;
+function ask({ title, body = "", ok = "확인", danger = false, alt = null, cancel = "취소" }) {
+  return new Promise(res => {
+    if (dlgResolve) dlgResolve("cancel");
+    dlgResolve = res;
+    $("#dlg").innerHTML = `<div class="dtitle">${esc(title)}</div>${body ? `<div class="dbody">${body}</div>` : ""}<div class="dacts">` +
+      `<button class="btn ${danger ? "btn-danger" : "btn-primary"}" data-dlg="ok">${esc(ok)}</button>` +
+      (alt ? `<button class="btn" data-dlg="alt">${esc(alt)}</button>` : "") +
+      `<button class="btn btn-ghost" data-dlg="cancel">${esc(cancel)}</button></div>`;
+    $("#dlg").hidden = false; $("#dlgBack").hidden = false;
+    setTimeout(() => $("#dlg").querySelector('[data-dlg="cancel"]')?.focus(), 30);
+  });
+}
+function closeDlg(v) {
+  $("#dlg").hidden = true; $("#dlgBack").hidden = true;
+  const r = dlgResolve; dlgResolve = null; if (r) r(v);
+}
+$("#dlg").addEventListener("click", e => { const b = e.target.closest("[data-dlg]"); if (b) closeDlg(b.dataset.dlg); });
+$("#dlgBack").addEventListener("click", () => closeDlg("cancel"));
+
+/* ---------- MRZ (ICAO 9303 TD3) ---------- */
+const cv = c => c >= "0" && c <= "9" ? c.charCodeAt(0) - 48 : c >= "A" && c <= "Z" ? c.charCodeAt(0) - 55 : 0;
+const cd = s => { const w = [7,3,1]; let t = 0; for (let i = 0; i < s.length; i++) t += cv(s[i]) * w[i % 3]; return t % 10; };
+const clean = s => (s || "").toUpperCase().replace(/\s/g, "");
+function verify(l2) {
+  l2 = clean(l2);
+  if (l2.length !== 44) return { ok: false, bad: [l2 ? "2행 " + l2.length + "자" : "MRZ 없음"] };
+  const t = (s, d) => cd(s) === cv(d);
+  const parts = {
+    "여권번호": t(l2.slice(0,9), l2[9]), "생년월일": t(l2.slice(13,19), l2[19]),
+    "만료일": t(l2.slice(21,27), l2[27]), "개인번호": t(l2.slice(28,42), l2[42]),
+    "종합": t(l2.slice(0,10) + l2.slice(13,20) + l2.slice(21,43), l2[43])
+  };
+  const bad = Object.keys(parts).filter(k => !parts[k]);
+  return { ok: bad.length === 0, bad };
+}
+function mrzDate(s, kind) {
+  if (!/^\d{6}$/.test(s)) return "";
+  const yy = +s.slice(0,2), nowYY = new Date().getFullYear() % 100;
+  const c = kind === "dob" ? (yy > nowYY ? 1900 : 2000) : 2000;
+  return `${c + yy}-${s.slice(2,4)}-${s.slice(4,6)}`;
+}
+function parseMRZ(l1, l2) {
+  l1 = clean(l1); l2 = clean(l2); const o = {};
+  if (l1.length === 44 && l1[0] === "P") {
+    o.issuingCountry = l1.slice(2,5).replace(/</g, "");
+    const [sur, giv = ""] = l1.slice(5).split("<<");
+    o.surname = sur.replace(/</g, " ").trim(); o.givenNames = giv.replace(/</g, " ").trim();
+  }
+  if (l2.length === 44) {
+    o.passportNumber = l2.slice(0,9).replace(/</g, ""); o.nationality = l2.slice(10,13).replace(/</g, "");
+    o.dateOfBirth = mrzDate(l2.slice(13,19), "dob"); o.sex = l2[20] === "<" ? "X" : l2[20];
+    o.dateOfExpiry = mrzDate(l2.slice(21,27), "exp"); o.personalNumber = l2.slice(28,42).replace(/</g, "");
+  }
+  return o;
+}
+function fillFromMRZ(f, l1, l2) {
+  const m = parseMRZ(l1, l2);
+  ["passportNumber","nationality","dateOfBirth","sex","dateOfExpiry","issuingCountry","personalNumber"].forEach(k => { if (m[k] !== undefined && m[k] !== "") f[k] = m[k]; });
+  if (!f.surname && m.surname) f.surname = m.surname;
+  if (!f.givenNames && m.givenNames) f.givenNames = m.givenNames;
+}
+
+/* ---------- 공통 ---------- */
+function pad2(n) { return String(n).padStart(2, "0"); }
+function todayStr() { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }
+function expiryState(d) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "")) return null;
+  const exp = new Date(d + "T00:00:00"), now = new Date(); now.setHours(0,0,0,0);
+  if (exp < now) return "expired";
+  const six = new Date(now); six.setMonth(six.getMonth() + 6);
+  return exp < six ? "soon" : "ok";
+}
+const sexKo = s => s === "M" ? "남" : s === "F" ? "여" : (s || "");
+const eng = f => [f.surname, f.givenNames].filter(Boolean).join(" ");
+const dispName = f => f.koreanName || eng(f) || "이름 없음";
+function normDate(v) {
+  v = (v || "").trim().replace(/[./\s]+/g, "-");
+  if (/^\d{8}$/.test(v)) v = `${v.slice(0,4)}-${v.slice(4,6)}-${v.slice(6)}`;
+  const m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  return m ? `${m[1]}-${pad2(m[2])}-${pad2(m[3])}` : v;
+}
+function normField(k, v) {
+  v = (v || "").toString().trim();
+  if (DATES.has(k)) return normDate(v);
+  if (k === "sex") { const u = v.toUpperCase(); return u === "남" || u.startsWith("M") ? "M" : u === "여" || u.startsWith("F") ? "F" : u; }
+  return UPPER.has(k) ? v.toUpperCase() : v;
+}
+const byKoreanName = (a, b) => {
+  const x = a.fields.koreanName || "", y = b.fields.koreanName || "";
+  if (!x !== !y) return x ? -1 : 1;
+  return coll.compare(x, y) || coll.compare(a.fields.surname || "", b.fields.surname || "");
+};
+const docId = f => ((f.nationality || "") + "_" + (f.passportNumber || "")).replace(/[^A-Za-z0-9_-]/g, "");
+const sortedCustomers = () => [...customers].sort(byKoreanName);
+const insItems = () => sortedCustomers().filter(c => !c.excluded && !insRemoved.has(c.id));
+const visReview = () => review.filter(r => !r.custId);
+const readyItems = () => visReview().filter(r => r.status === "done" && r.check && r.check.ok && !r.draft).sort(byKoreanName);
+function periodOf(t) {
+  if (!t.start && !t.end) return "";
+  let s = `${t.start || "?"} ~ ${t.end || "?"}`;
+  if (t.start && t.end) {
+    const n = Math.round((new Date(t.end) - new Date(t.start)) / 86400000);
+    if (n >= 0) s += ` (${n}박 ${n + 1}일)`;
+  }
+  return s;
+}
+const periodText = () => periodOf(trip);
+const tripName = t => t.title || (t.dest ? `${t.dest} 여행` : "제목 없는 여행");
+function expiryChip(f) {
+  const ex = expiryState(f.dateOfExpiry);
+  return ex === "expired" ? `<span class="chip c-bad">여권 만료</span>` : ex === "soon" ? `<span class="chip c-warn">만료 6개월 미만</span>` : "";
+}
+
+/* ---------- 저장소 ---------- */
+async function openStore() {
+  const db = await claude.use("db"), user = db && await claude.use("user");
+  const id = user && await user.id().catch(() => null);
+  if (!db || !id) return localStore();
+  const assets = await claude.use("assets").catch(() => null);
+  const col = db.collection("data/users/" + id);
+  return new Promise(resolve => {
+    let settled = false, fellBack = false;
+    const done = v => { if (!settled) { settled = true; clearTimeout(timer); resolve(v); } };
+    const timer = setTimeout(() => { fellBack = true; done(localStore()); }, 10000);
+    col.onSnapshot(snap => {
+      if (fellBack) return;
+      docs = new Map(snap.docs.map(d => [d.id, d.data()]));
+      done({ kind: "account", assets, set: (k, data) => col.doc(k).set(data), del: k => col.doc(k).delete() });
+      renderTrips();
+    }, () => { fellBack = true; done(localStore()); });
+  });
+}
+function localStore() {
+  const KEY = "passport-trips-v2", OLD = "passport-customers-v1";
+  let map = {};
+  try { map = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { map = {}; }
+  try {
+    const old = JSON.parse(localStorage.getItem(OLD) || "null");
+    if (old && Object.keys(old).length && !Object.keys(map).length) {
+      Object.assign(map, old);
+      const t = JSON.parse(localStorage.getItem(OLD + "-trip") || "null"); if (t) map._trip = t;
+      const r = JSON.parse(localStorage.getItem(OLD + "-ins") || "null"); if (r) map._ins = r;
+    }
+  } catch (e) {}
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(map)); return true; } catch (e) { return false; } };
+  const sync = () => { docs = new Map(Object.entries(map)); renderTrips(); };
+  docs = new Map(Object.entries(map));
+  return {
+    kind: "device", assets: null,
+    set: async (k, data) => { const prev = map[k]; map[k] = data; if (!persist()) { if (prev === undefined) delete map[k]; else map[k] = prev; throw new Error("quota"); } sync(); },
+    del: async k => { delete map[k]; persist(); sync(); },
+    cleanupOld: () => { try { [OLD, OLD + "-trip", OLD + "-ins"].forEach(k => localStorage.removeItem(k)); } catch (e) {} }
+  };
+}
+// 예전 버전(여행 1개) 데이터를 여행 하나로 옮기기
+async function migrate() {
+  const legacy = [...docs.entries()].filter(([k, d]) => d && d.fields && !d.kind);
+  const t0 = docs.get("_trip"), i0 = docs.get("_ins");
+  try {
+    if (!legacy.length) {
+      if (t0) await store.del("_trip");
+      if (i0) await store.del("_ins");
+      return;
+    }
+    const tid = uid(), now = nowIso();
+    await store.set("t_" + tid, { kind: "trip", title: t0 && t0.dest ? `${t0.dest} 여행` : "이전에 정리한 고객", group: "", dest: (t0 && t0.dest) || "", start: (t0 && t0.start) || "", end: (t0 && t0.end) || "", flight: "", insRemoved: (i0 && i0.removed) || [], createdAt: now, updatedAt: now });
+    for (const [k, d] of legacy) { await store.set(`c_${tid}_${k}`, { ...d, kind: "cust", tripId: tid, photoId: "" }); await store.del(k); }
+    if (t0) await store.del("_trip");
+    if (i0) await store.del("_ins");
+    if (store.cleanupOld) store.cleanupOld();
+    toast("이전에 정리한 고객 리스트를 여행 하나로 옮겼습니다.");
+  } catch (e) {}
+}
+
+/* ---------- 사진 ---------- */
+async function compress(file, max, q) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(res => c.toBlob(res, "image/jpeg", q));
+    if (!blob) throw new Error("photo");
+    return blob;
+  } finally { URL.revokeObjectURL(url); }
+}
+const blobToDataUrl = b => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(b); });
+async function storePhoto(r) {
+  if (!r.file) throw new Error("photo");
+  if (store.assets) {
+    try { const a = await store.assets.upload(await compress(r.file, 1800, .85)); r.assetId = a.id; return; } catch (e) {}
+  }
+  try { r.dataUrl = await blobToDataUrl(await compress(r.file, 1400, .72)); }
+  catch (e) { throw new Error("photo"); }
+}
+async function fileOfPhoto(r) {
+  const res = await fetch(r.url); const b = await res.blob();
+  return new File([b], r.name || "passport.jpg", { type: b.type || "image/jpeg" });
+}
+function removePhoto(pid) {
+  const r = review.find(x => x.id === pid); if (!r) return;
+  if (r.url && r.url.startsWith("blob:")) URL.revokeObjectURL(r.url);
+  review = review.filter(x => x !== r); touch();
+}
+
+/* ---------- 변경 표시·저장 ---------- */
+function touch(kind, id) {
+  if (kind === "c") chCust.add(id); else if (kind === "p") chPhoto.add(id);
+  dirty = true; setDirtyUI();
+}
+function setDirtyUI() {
+  const b = $("#saveBtn"); if (!b) return;
+  b.classList.toggle("dirty", dirty && !saving);
+  b.disabled = saving;
+  b.innerHTML = saving ? `<span class="spinner"></span>저장 중` : `${ICON.save}저장`;
+  const s = $("#saveState");
+  s.textContent = saving ? "" : dirty ? "저장 안 됨" : "저장됨";
+  s.className = "savestate" + (dirty && !saving ? " un" : "");
+}
+const custData = (c, tid) => ({ kind: "cust", tripId: tid, fields: c.fields, mrz1: c.mrz1 || "", mrz2: c.mrz2 || "", excluded: !!c.excluded, manual: !!c.manual, photoId: c.photoId || "", savedAt: c.savedAt || nowIso(), updatedAt: c.updatedAt || nowIso() });
+const photoData = (r, tid) => ({ kind: "photo", tripId: tid, name: r.name || "", status: r.status, error: r.error || "", fields: r.fields || {}, mrz1: r.mrz1 || "", mrz2: r.mrz2 || "", issues: r.issues || "", nameGuessed: !!r.nameGuessed, custId: r.custId || "", assetId: r.assetId || "", dataUrl: r.dataUrl || "", createdAt: r.createdAt || nowIso() });
+
+async function saveAll() {
+  if (saving || !curId) return false;
+  if (!store) { toast("저장 공간을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요."); return false; }
+  saving = true; setDirtyUI();
+  const tid = curId; let ok = true, pending = 0;
+  try {
+    const keep = new Set();
+    for (const r of [...review]) {
+      if (r.status !== "done" && r.status !== "error") { pending++; if (orig.photo.has(r.id)) keep.add(r.id); continue; }
+      keep.add(r.id);
+      if (orig.photo.has(r.id) && !chPhoto.has(r.id)) continue;
+      if (!r.assetId && !r.dataUrl) await storePhoto(r);
+      await store.set(`p_${tid}_${r.id}`, photoData(r, tid));
+      orig.photo.set(r.id, r.assetId || ""); chPhoto.delete(r.id);
+    }
+    for (const [pid, aid] of [...orig.photo]) {
+      if (keep.has(pid)) continue;
+      await store.del(`p_${tid}_${pid}`);
+      if (aid && store.assets) store.assets.delete(aid).catch(() => {});
+      orig.photo.delete(pid);
+    }
+    const ids = new Set(customers.map(c => c.id));
+    for (const c of customers) {
+      if (orig.cust.has(c.id) && !chCust.has(c.id)) continue;
+      await store.set(`c_${tid}_${c.id}`, custData(c, tid));
+      orig.cust.add(c.id); chCust.delete(c.id);
+    }
+    for (const cid of [...orig.cust]) {
+      if (ids.has(cid)) continue;
+      await store.del(`c_${tid}_${cid}`); orig.cust.delete(cid);
+    }
+    const now = nowIso();
+    await store.set("t_" + tid, { kind: "trip", title: trip.title, group: trip.group, dest: trip.dest, start: trip.start, end: trip.end, flight: trip.flight, createdAt: trip.createdAt || now, updatedAt: now, insRemoved: [...insRemoved].filter(x => ids.has(x)) });
+    dirty = pending > 0;
+    toast(pending ? `저장했습니다. 판독 중인 사진 ${pending}장은 판독이 끝난 뒤 다시 저장해 주세요.`
+      : edits.size ? "저장했습니다. 수정 중인 고객은 '적용'을 누른 뒤 다시 저장해 주세요."
+      : "여행 정보·여권 사진·고객 리스트를 모두 저장했습니다.");
+  } catch (e) {
+    ok = false;
+    toast(e && e.message === "photo" ? "여권 사진을 저장하지 못했습니다. 다시 저장을 눌러 주세요."
+      : e && e.message === "quota" ? "이 기기의 저장 공간이 가득 찼습니다. 지난 여행을 정리해 주세요."
+      : "저장하지 못했습니다. 다시 시도해 주세요.");
+  } finally { saving = false; setDirtyUI(); renderTrips(); }
+  return ok;
+}
+
+/* ---------- 여행 입력 폼 ---------- */
+function tripFields(t) {
+  t = t || {};
+  return `<label class="fld wide"><span>여행제목</span><input data-tf="title" value="${esc(t.title)}" placeholder="예: 11월 오사카 단체 여행" autocomplete="off"></label>` +
+    `<label class="fld"><span>여행단체</span><input data-tf="group" value="${esc(t.group)}" placeholder="예: OO산악회" autocomplete="off"></label>` +
+    `<label class="fld"><span>여행지</span><input data-tf="dest" value="${esc(t.dest)}" placeholder="예: 일본 오사카" autocomplete="off"></label>` +
+    `<label class="fld"><span>출발일</span><input type="date" data-tf="start" value="${esc(t.start)}"></label>` +
+    `<label class="fld"><span>귀국일</span><input type="date" data-tf="end" value="${esc(t.end)}"></label>` +
+    `<label class="fld wide"><span>항공편 및 기타정보</span><textarea data-tf="flight" rows="3" placeholder="예: 가는 편 KE723 인천 09:05 → 간사이 10:55&#10;오는 편 KE724 간사이 12:30 → 인천 14:20&#10;미팅: 인천공항 1터미널 3층 07:00">${esc(t.flight)}</textarea></label>`;
+}
+function readTF(root) { const o = {}; root.querySelectorAll("[data-tf]").forEach(el => o[el.dataset.tf] = el.value.trim()); return o; }
+function checkTF(t, root) {
+  if (!t.title && !t.dest) { toast("여행제목이나 여행지를 입력해 주세요."); root.querySelector('[data-tf="title"]').focus(); return false; }
+  if (t.start && t.end && t.end < t.start) { toast("귀국일이 출발일보다 빠릅니다."); root.querySelector('[data-tf="end"]').focus(); return false; }
+  return true;
+}
+function renderHomeForm() {
+  $("#homeForm").innerHTML = `<h2>${ICON.plane}여행 정보 입력</h2>` + tripFields({}) +
+    `<div class="tfoot"><button class="btn btn-primary" id="tripAdd" type="button">${ICON.plus}여행 추가</button></div>`;
+}
+$("#homeForm").addEventListener("click", async e => {
+  if (!e.target.closest("#tripAdd")) return;
+  const root = $("#homeForm"), t = readTF(root);
+  if (!checkTF(t, root)) return;
+  if (!store) { toast("저장 공간을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요."); return; }
+  const tid = uid(), now = nowIso(), data = { kind: "trip", ...t, insRemoved: [], createdAt: now, updatedAt: now };
+  try {
+    await store.set("t_" + tid, data);
+    docs.set("t_" + tid, data); renderTrips(); renderHomeForm();
+    toast("여행을 추가했습니다. 여행 리스트에서 눌러 여권을 판독하세요.");
+    setTimeout(() => $(`[data-trip="${tid}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+  } catch (err) { toast("여행을 저장하지 못했습니다. 다시 시도해 주세요."); }
+});
+
+/* ---------- 여행 리스트 ---------- */
+const tripDocs = () => [...docs.entries()].filter(([k, d]) => k.startsWith("t_") && d && d.kind === "trip").map(([k, d]) => ({ id: k.slice(2), ...d }));
+function tripCounts(tid) {
+  let c = 0, p = 0;
+  for (const k of docs.keys()) { if (k.startsWith(`c_${tid}_`)) c++; else if (k.startsWith(`p_${tid}_`)) p++; }
+  return { c, p };
+}
+function tripState(t) {
+  const today = todayStr();
+  if (!t.start) return { label: "일정 미정", cls: "c-idle" };
+  if (today < t.start) {
+    const n = Math.round((new Date(t.start + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000);
+    return { label: `D-${n}`, cls: n <= 7 ? "c-warn" : "c-ok" };
+  }
+  if ((t.end || t.start) < today) return { label: "지난 여행", cls: "c-idle", past: true };
+  return { label: "여행 중", cls: "c-warn" };
+}
+function renderTrips() {
+  const list = tripDocs().sort((a, b) => (a.start || "9999").localeCompare(b.start || "9999") || (a.createdAt || "").localeCompare(b.createdAt || ""));
+  $("#tripCard").hidden = !list.length; $("#tripEmpty").hidden = !!list.length;
+  $("#tripMeta").textContent = list.length ? `출발일 순 · ${list.length}개 여행 · 눌러서 여권 판독·고객 관리` : "";
+  const WD = ["일","월","화","수","목","금","토"];
+  $("#tripList").innerHTML = list.map(t => {
+    const { c, p } = tripCounts(t.id), st = tripState(t);
+    let md = "미정", wd = "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t.start || "")) { md = `${t.start.slice(5,7)}.${t.start.slice(8,10)}`; wd = `${t.start.slice(2,4)}년 ${WD[new Date(t.start + "T00:00:00").getDay()]}`; }
+    return `<div class="titem${st.past ? " past" : ""}" data-trip="${esc(t.id)}" role="button" tabindex="0">` +
+      `<div class="tcal"><b>${md}</b><span>${wd || "일정"}</span></div>` +
+      `<div class="rbody"><div class="cname">${esc(tripName(t))}</div>` +
+      `<div class="cline">${esc([t.group, t.dest].filter(Boolean).join(" · ")) || "—"}</div>` +
+      `<div class="cline mono">${esc(periodOf(t)) || "일정 미입력"}</div>` +
+      `<div class="chips"><span class="chip ${st.cls}">${st.label}</span><span class="chip c-idle">고객 ${c}명</span>${p ? `<span class="chip c-idle">여권 사진 ${p}장</span>` : ""}</div></div>` +
+      `<button class="icon-btn sm danger" data-tdel="${esc(t.id)}" aria-label="여행 삭제">${ICON.trash}</button></div>`;
+  }).join("");
+}
+$("#tripList").addEventListener("click", e => {
+  const d = e.target.closest("[data-tdel]");
+  if (d) { deleteTrip(d.dataset.tdel); return; }
+  const it = e.target.closest("[data-trip]"); if (it) openTrip(it.dataset.trip);
+});
+$("#tripList").addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const it = e.target.closest("[data-trip]"); if (it && !e.target.closest("[data-tdel]")) openTrip(it.dataset.trip);
+});
+async function deleteTrip(tid) {
+  const t = docs.get("t_" + tid); if (!t) return false;
+  const { c, p } = tripCounts(tid);
+  const a = await ask({
+    title: "여행을 영구 삭제할까요?",
+    body: `<b>${esc(tripName(t))}</b>${periodOf(t) ? ` (${esc(periodOf(t))})` : ""}<br>이 여행에 저장된 <b>여권 사진 ${p}장</b>, <b>고객 리스트 ${c}명</b>, 가입신청 명단까지 모두 함께 지워집니다.<br>삭제하면 되돌릴 수 없습니다.`,
+    ok: "영구 삭제", danger: true
+  });
+  if (a !== "ok") return false;
+  try {
+    const keys = [...docs.keys()].filter(k => k.startsWith(`c_${tid}_`) || k.startsWith(`p_${tid}_`));
+    for (const k of keys) {
+      const d = docs.get(k);
+      if (k.startsWith("p_") && d && d.assetId && store.assets) await store.assets.delete(d.assetId).catch(() => {});
+      await store.del(k); docs.delete(k);
+    }
+    await store.del("t_" + tid); docs.delete("t_" + tid);
+    if (curId === tid) closeTrip();
+    renderTrips(); toast("여행과 관련 정보를 모두 삭제했습니다.");
+    return true;
+  } catch (e) { renderTrips(); toast("일부를 삭제하지 못했습니다. 다시 시도해 주세요."); return false; }
+}
+
+/* ---------- 여행 열기·닫기 ---------- */
+function openTrip(tid) {
+  const t = docs.get("t_" + tid); if (!t) return;
+  gen++; curId = tid;
+  trip = { title: t.title || "", group: t.group || "", dest: t.dest || "", start: t.start || "", end: t.end || "", flight: t.flight || "", createdAt: t.createdAt || "" };
+  insRemoved = new Set(t.insRemoved || []);
+  customers = []; review = []; orig = { cust: new Set(), photo: new Map() };
+  chCust.clear(); chPhoto.clear(); edits.clear(); dirty = false;
+  const cp = `c_${tid}_`, pp = `p_${tid}_`;
+  for (const [k, d] of docs) {
+    if (!d) continue;
+    if (k.startsWith(cp)) {
+      const id = k.slice(cp.length);
+      customers.push({ id, fields: d.fields || {}, mrz1: d.mrz1 || "", mrz2: d.mrz2 || "", excluded: !!d.excluded, manual: !!d.manual, photoId: d.photoId || "", savedAt: d.savedAt, updatedAt: d.updatedAt });
+      orig.cust.add(id);
+    } else if (k.startsWith(pp)) {
+      const id = k.slice(pp.length);
+      review.push({ id, name: d.name || "여권 사진", status: d.status === "error" ? "error" : "done", error: d.error || "", fields: d.fields || {}, mrz1: d.mrz1 || "", mrz2: d.mrz2 || "",
+        check: verify(d.mrz2 || ""), issues: d.issues || "", nameGuessed: !!d.nameGuessed, custId: d.custId || "", assetId: d.assetId || "", dataUrl: d.dataUrl || "",
+        url: d.dataUrl || (d.assetId ? "/_blob/" + d.assetId : ""), createdAt: d.createdAt });
+      orig.photo.set(id, d.assetId || "");
+    }
+  }
+  // 고객이 없는 사진 연결은 풀어 판독 탭에 다시 보이게
+  review.forEach(r => { if (r.custId && !customers.some(c => c.id === r.custId)) r.custId = ""; });
+  showScreen("trip"); renderTripSum(); renderReview(); renderCustomers(); showView("scan"); setDirtyUI();
+}
+function closeTrip() {
+  gen++;
+  review.forEach(r => { if (r.url && r.url.startsWith("blob:")) URL.revokeObjectURL(r.url); });
+  curId = null; review = []; customers = []; edits.clear(); dirty = false; insRemoved = new Set(); trip = emptyTrip();
+  closeSheet(); showScreen("home"); renderTrips();
+}
+async function goHome() {
+  const busy = review.some(r => r.status === "queued" || r.status === "reading");
+  if (dirty || edits.size || busy) {
+    const a = await ask({
+      title: "저장하지 않은 내용이 있습니다",
+      body: (busy ? "아직 판독 중인 사진이 있습니다. " : "") + "저장하지 않고 나가면 이번에 올린 사진과 바꾼 내용이 사라집니다.",
+      ok: "저장하고 나가기", alt: "저장 안 하고 나가기"
+    });
+    if (a === "cancel") return;
+    if (a === "ok" && !(await saveAll())) return;
+  }
+  closeTrip();
+}
+function showScreen(s) {
+  screen = s;
+  $("#v-home").hidden = s !== "home"; $("#v-trip").hidden = s !== "trip";
+  updateBar(); window.scrollTo(0, 0);
+}
+$("#backBtn").innerHTML = `${ICON.left}여행 목록`;
+$("#backBtn").addEventListener("click", goHome);
+$("#saveBtn").addEventListener("click", saveAll);
+
+function renderTripSum() {
+  const rows = [["여행단체", trip.group], ["여행지", trip.dest], ["여행일정", periodText(), "mono"], ["항공편·기타", trip.flight, "pre"]];
+  $("#tripSum").innerHTML = `<div class="tsh"><div><div class="sname">${esc(tripName(trip))}</div><div class="chips"><span class="chip ${tripState(trip).cls}">${tripState(trip).label}</span></div></div>` +
+    `<button class="btn btn-sm" data-tedit type="button">${ICON.edit}수정</button></div>` +
+    `<dl class="sdl">${rows.map(([k, v, c]) => `<dt>${k}</dt><dd class="${c || ""}">${esc(v) || "—"}</dd>`).join("")}</dl>`;
+}
+$("#tripSum").addEventListener("click", e => { if (e.target.closest("[data-tedit]")) openTripEdit(); });
+function openTripEdit() {
+  openSheet(`<div class="shead"><div><div class="sname" style="font-size:1.12rem">여행 정보 수정</div><div class="sen">${esc(tripName(trip))}</div></div><button class="icon-btn" data-sheet="close" aria-label="닫기">${ICON.close}</button></div>` +
+    `<div class="trip" id="editForm">${tripFields(trip)}</div>` +
+    `<div class="sacts"><button class="btn btn-primary" data-sheet="tapply">적용</button><button class="btn" data-sheet="close">취소</button></div>` +
+    `<div class="efoot" style="justify-content:center"><button class="btn btn-ghost btn-sm danger" data-sheet="tdel">${ICON.trash}이 여행 삭제</button></div>`,
+    { type: "trip" });
+}
+
+/* ---------- 휴대폰 저장소 (IndexedDB) ---------- */
+function idbOpen() {
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open("passport-app", 1);
+    rq.onupgradeneeded = () => rq.result.createObjectStore("docs");
+    rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
+  });
+}
+async function idbStore() {
+  const db = await idbOpen();
+  const run = (mode, fn) => new Promise((res, rej) => {
+    const t = db.transaction("docs", mode); fn(t.objectStore("docs"));
+    const fail = () => rej(new Error(t.error && t.error.name === "QuotaExceededError" ? "quota" : "db"));
+    t.oncomplete = () => res(); t.onerror = fail; t.onabort = fail;
+  });
+  docs = await new Promise((res, rej) => {
+    const out = new Map(), c = db.transaction("docs").objectStore("docs").openCursor();
+    c.onsuccess = () => { const cur = c.result; if (cur) { out.set(cur.key, cur.value); cur.continue(); } else res(out); };
+    c.onerror = () => rej(c.error);
+  });
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  return {
+    kind: "device", assets: null,
+    set: async (k, data) => { await run("readwrite", s => s.put(data, k)); docs.set(k, data); renderTrips(); },
+    del: async k => { await run("readwrite", s => s.delete(k)); docs.delete(k); renderTrips(); }
+  };
+}
+function downloadBlob(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = filename; a.rel = "noopener";
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+}
+
+/* ---------- 판독 엔진: API 키가 있으면 Claude API, 없으면 폰 안 글자 인식 ---------- */
+const KEY_API = "passport-api-key";
+const API_MODEL = "claude-sonnet-5-5";
+function apiKey() { try { return localStorage.getItem(KEY_API) || ""; } catch (e) { return ""; } }
+function setApiKey(v) { try { if (v) localStorage.setItem(KEY_API, v); else localStorage.removeItem(KEY_API); } catch (e) {} }
+async function readPassport(file, r) {
+  const key = apiKey();
+  return key ? readWithApi(file, key, r) : readWithOcr(file, r);
+}
+function setNote(r, t) {
+  r.note = t;
+  const el = $("#reviewList").querySelector(`[data-id="${CSS.escape(r.id)}"] [data-role="stat"]`);
+  if (el) el.innerHTML = reviewChips(r);
+}
+async function readWithApi(file, key, r) {
+  setNote(r, "Claude API");
+  const b64 = (await blobToDataUrl(await compress(file, 1600, .85))).split(",")[1];
+  let res;
+  try {
+    res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+      body: JSON.stringify({ model: API_MODEL, max_tokens: 1500, messages: [{ role: "user", content: [
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } },
+        { type: "text", text: PROMPT }
+      ] }] })
+    });
+  } catch (e) { throw { code: "network" }; }
+  if (res.status === 401 || res.status === 403) throw { code: "bad_key" };
+  if (res.status === 429 || res.status === 529 || res.status === 503) throw { code: "rate_limited" };
+  if (!res.ok) {
+    let msg = ""; try { msg = JSON.stringify(await res.json()); } catch (e) {}
+    throw { code: /credit|balance|billing/i.test(msg) ? "no_credit" : "api_error" };
+  }
+  const j = await res.json();
+  const text = (j.content || []).filter(c => c.type === "text").map(c => c.text).join("");
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) throw { code: "invalid_json" };
+  try { return JSON.parse(m[0]); } catch (e) { throw { code: "invalid_json" }; }
+}
+
+// --- 폰 안 글자 인식 (Tesseract.js, MRZ 두 줄만 읽음) ---
+let tessLoading = null, tessWorker = null, ocrLog = null;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve();
+  if (!tessLoading) tessLoading = new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+    sc.onload = res; sc.onerror = () => { tessLoading = null; rej({ code: "ocr_unavailable" }); };
+    document.head.appendChild(sc);
+  });
+  return tessLoading;
+}
+async function getWorker() {
+  if (tessWorker) return tessWorker;
+  try {
+    await loadTesseract();
+    const w = await Tesseract.createWorker("eng", 1, { logger: m => { if (ocrLog) ocrLog(m); } });
+    await w.setParameters({ tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<", tessedit_pageseg_mode: "6", preserve_interword_spaces: "0" });
+    tessWorker = w; return w;
+  } catch (e) { tessWorker = null; throw { code: "ocr_unavailable" }; }
+}
+function loadImg(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), i = new Image();
+    i.onload = () => { res(i); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+    i.onerror = () => { URL.revokeObjectURL(url); rej({ code: "image_rejected" }); };
+    i.src = url;
+  });
+}
+function prepCanvas(img, rot, cropTop) {
+  const w0 = img.naturalWidth, h0 = img.naturalHeight;
+  const rw = rot % 180 ? h0 : w0, rh = rot % 180 ? w0 : h0;
+  const sy = Math.floor(rh * cropTop), tw = Math.min(2000, Math.max(1400, rw)), sc = tw / rw;
+  const c = document.createElement("canvas");
+  c.width = tw; c.height = Math.max(1, Math.round((rh - sy) * sc));
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.save(); g.scale(sc, sc); g.translate(0, -sy);
+  if (rot === 90) { g.translate(rw, 0); g.rotate(Math.PI / 2); }
+  else if (rot === 180) { g.translate(rw, rh); g.rotate(Math.PI); }
+  else if (rot === 270) { g.translate(0, rh); g.rotate(-Math.PI / 2); }
+  g.drawImage(img, 0, 0); g.restore();
+  const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+  let lo = 255, hi = 0;
+  for (let i = 0; i < p.length; i += 4) { const v = p[i] * .299 + p[i+1] * .587 + p[i+2] * .114; p[i] = v; if (v < lo) lo = v; if (v > hi) hi = v; }
+  const rg = Math.max(1, hi - lo);
+  for (let i = 0; i < p.length; i += 4) { const v = (p[i] - lo) * 255 / rg; p[i] = p[i+1] = p[i+2] = v; }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+const fit44 = s => { s = s.slice(0, 44); while (s.length < 44) s += "<"; return s; };
+function extractMRZ(text) {
+  const lines = text.split(/\n/).map(l => l.toUpperCase().replace(/[^A-Z0-9<]/g, "")).filter(l => l.length >= 30);
+  for (let i = 0; i < lines.length - 1; i++) {
+    let a = lines[i]; const b = lines[i + 1];
+    const k = a.search(/P[A-Z<][A-Z<]{3}/);
+    if (k > 0 && k < 4) a = a.slice(k);
+    if (!(a[0] === "P" || /^[FR]</.test(a)) || !/<</.test(a)) continue;
+    if (!/\d{6}/.test(b)) continue;
+    return [fit44(a), fit44(b)];
+  }
+  return null;
+}
+const L2D = { O: "0", Q: "0", D: "0", U: "0", I: "1", L: "1", Z: "2", S: "5", B: "8", G: "6", T: "7" };
+const D2L = { "0": "O", "1": "I", "2": "Z", "5": "S", "8": "B", "6": "G" };
+const SWAP = { O: "0", "0": "O", I: "1", "1": "I", S: "5", "5": "S", B: "8", "8": "B", Z: "2", "2": "Z", G: "6", "6": "G", D: "0", Q: "0" };
+function fixLine1(l1) {
+  const a = l1.split("");
+  a[0] = "P";
+  if (a[1] === "K" || a[1] === "C") a[1] = "<";
+  for (let i = 2; i < 44; i++) if (D2L[a[i]]) a[i] = D2L[a[i]];
+  let s = a.join("");
+  // 채움 문자 '<' 를 K·C로 잘못 읽은 경우 되돌리기
+  for (let k = 0; k < 3; k++) s = s.slice(0, 5) + s.slice(5).replace(/<([KC]+)(?=<|$)/g, (m, g) => "<" + "<".repeat(g.length));
+  s = s.slice(0, 5) + s.slice(5).replace(/[KC]{3,}(?=<|$)/g, m => "<".repeat(m.length));
+  return s;
+}
+function tryFix(a, s, e, at) {
+  const ok = () => cd(a.slice(s, e).join("")) === cv(a[at]);
+  if (ok()) return;
+  for (let i = s; i < e; i++) { const alt = SWAP[a[i]]; if (!alt) continue; const o = a[i]; a[i] = alt; if (ok()) return; a[i] = o; }
+}
+function fixLine2(l2) {
+  const a = l2.split("");
+  const num = [9, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 26, 27, 43];
+  num.forEach(i => { if (L2D[a[i]]) a[i] = L2D[a[i]]; });
+  if (a[42] !== "<" && L2D[a[42]]) a[42] = L2D[a[42]];
+  for (let i = 10; i < 13; i++) if (D2L[a[i]]) a[i] = D2L[a[i]];
+  if (a[20] === "H" || a[20] === "N") a[20] = "M";
+  if (a[20] === "E" || a[20] === "P") a[20] = "F";
+  tryFix(a, 0, 9, 9); tryFix(a, 28, 42, 42);
+  return a.join("");
+}
+function mrzScore(l2) {
+  const t = (s, d) => cd(s) === cv(d);
+  return [t(l2.slice(0,9), l2[9]), t(l2.slice(13,19), l2[19]), t(l2.slice(21,27), l2[27]), t(l2.slice(28,42), l2[42]), t(l2.slice(0,10) + l2.slice(13,20) + l2.slice(21,43), l2[43])].filter(Boolean).length;
+}
+const NAT = { KOR:"대한민국", PRK:"조선민주주의인민공화국", USA:"미국", JPN:"일본", CHN:"중국", TWN:"대만", HKG:"홍콩", MAC:"마카오", VNM:"베트남", THA:"태국", PHL:"필리핀", IDN:"인도네시아", MYS:"말레이시아", SGP:"싱가포르", KHM:"캄보디아", LAO:"라오스", MMR:"미얀마", MNG:"몽골", IND:"인도", NPL:"네팔", UZB:"우즈베키스탄", KAZ:"카자흐스탄", RUS:"러시아", CAN:"캐나다", MEX:"멕시코", BRA:"브라질", AUS:"호주", NZL:"뉴질랜드", GBR:"영국", IRL:"아일랜드", FRA:"프랑스", DEU:"독일", D:"독일", ITA:"이탈리아", ESP:"스페인", PRT:"포르투갈", NLD:"네덜란드", BEL:"벨기에", CHE:"스위스", AUT:"오스트리아", SWE:"스웨덴", NOR:"노르웨이", DNK:"덴마크", FIN:"핀란드", POL:"폴란드", CZE:"체코", HUN:"헝가리", GRC:"그리스", TUR:"튀르키예", UKR:"우크라이나", ISR:"이스라엘", ARE:"아랍에미리트", SAU:"사우디아라비아", EGY:"이집트", ZAF:"남아프리카공화국" };
+async function readWithOcr(file, r) {
+  setNote(r, "글자 인식 준비");
+  ocrLog = m => {
+    const pct = Math.round((m.progress || 0) * 100);
+    if (m.status === "recognizing text") setNote(r, `글자 인식 ${pct}%`);
+    else if (m.status) setNote(r, `인식 모듈 준비 ${pct}%`);
+  };
+  try {
+    const w = await getWorker();
+    const img = await loadImg(file);
+    const tries = [[0, .45], [0, 0], [90, 0], [270, 0], [180, .45]];
+    let best = null;
+    for (let i = 0; i < tries.length; i++) {
+      const [rot, crop] = tries[i];
+      const { data } = await w.recognize(prepCanvas(img, rot, crop));
+      const m = extractMRZ((data && data.text) || "");
+      if (m) {
+        const l1 = fixLine1(m[0]), l2 = fixLine2(m[1]), score = mrzScore(l2);
+        if (!best || score > best.score) best = { l1, l2, score };
+        if (score === 5 || i >= 1) break;
+      }
+    }
+    if (!best) throw { code: "no_mrz" };
+    const p = parseMRZ(best.l1, best.l2);
+    return { isPassport: true, mrzLine1: best.l1, mrzLine2: best.l2, koreanName: "", koreanNameSource: "", ...p,
+      nationalityName: NAT[p.nationality] || "", dateOfIssue: "", issuingAuthority: "", placeOfBirth: "",
+      issues: best.score === 5 ? "" : "일부 글자를 확신하지 못했습니다. MRZ 두 줄을 사진과 비교해 확인해 주세요." };
+  } finally { ocrLog = null; r.note = ""; }
+}
+
+/* ---------- 설정: 판독 방식·백업 ---------- */
+function updateEngineNote() {
+  const k = apiKey();
+  $("#engineNote").innerHTML = k
+    ? `판독 방식: <b>Claude API</b> · 한글 이름까지 자동 입력 · <button class="linkbtn" data-openset type="button">설정</button>`
+    : `판독 방식: <b>폰 안 글자 인식</b> · 한글 이름·발급일은 직접 입력 · <button class="linkbtn" data-openset type="button">설정에서 바꾸기</button>`;
+  $("#privacy").textContent = "여행 정보·여권 사진·고객 정보는 이 폰 안에만 저장됩니다." +
+    (k ? " Claude API로 판독할 때만 그 사진이 Anthropic으로 보내집니다." : " 여권 사진은 폰 밖으로 보내지 않습니다.");
+}
+function openSettings() {
+  const k = apiKey();
+  openSheet(
+    `<div class="shead"><div><div class="sname" style="font-size:1.12rem">설정</div><div class="sen">판독 방식 · 백업</div></div><button class="icon-btn" data-sheet="close" aria-label="닫기">${ICON.close}</button></div>` +
+    `<h3 class="sh3">판독 방식</h3>` +
+    `<p class="sp-note" style="margin-top:4px">${k
+      ? "지금은 <b>Claude API</b>로 판독합니다. 한글 이름·발급일까지 읽고, 판독하는 사진만 Anthropic으로 보내집니다."
+      : "지금은 <b>폰 안 글자 인식</b>으로 여권 아래 두 줄(MRZ)을 읽습니다. 무료이고 사진이 폰 밖으로 나가지 않지만, 한글 이름·발급일은 직접 입력해야 합니다."}</p>` +
+    `<label class="fld" style="margin-top:10px"><span>Anthropic API 키 (선택)</span><input id="keyIn" type="password" placeholder="sk-ant-..." value="${esc(k)}" autocomplete="off" spellcheck="false"></label>` +
+    `<div class="sacts"><button class="btn btn-primary" data-sheet="savekey">키 저장</button><button class="btn" data-sheet="delkey"${k ? "" : " disabled"}>키 삭제</button></div>` +
+    `<p class="sp-note">키를 넣으면 Claude API로 판독합니다. 키는 console.anthropic.com에서 만들 수 있고 판독 1장마다 사용료가 조금 듭니다. 키는 이 폰에만 저장됩니다.</p>` +
+    `<h3 class="sh3">백업</h3>` +
+    `<p class="sp-note" style="margin-top:4px">모든 정보가 이 폰에만 있습니다. 폰을 바꾸거나 브라우저 데이터를 지우기 전에 백업 파일을 저장해 두세요.</p>` +
+    `<div class="sacts"><button class="btn" data-sheet="backup">백업 파일 저장</button><label class="btn"><input type="file" id="restoreIn" accept=".json,application/json">백업 불러오기</label></div>`,
+    { type: "settings" });
+}
+async function settingsAct(act) {
+  if (act === "savekey") {
+    const v = ($("#keyIn").value || "").trim();
+    if (v && !/^sk-ant-/.test(v)) { toast("API 키는 sk-ant- 로 시작합니다. 다시 확인해 주세요."); return; }
+    setApiKey(v); updateEngineNote(); closeSheet();
+    toast(v ? "API 키를 저장했습니다. 이제 Claude API로 판독합니다." : "API 키를 지웠습니다. 폰 안 글자 인식으로 판독합니다.");
+  } else if (act === "delkey") {
+    setApiKey(""); updateEngineNote(); closeSheet(); toast("API 키를 지웠습니다. 폰 안 글자 인식으로 판독합니다.");
+  } else if (act === "backup") {
+    if (!store) { toast("저장 공간을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요."); return; }
+    const obj = { app: "passport", version: 1, savedAt: nowIso(), docs: Object.fromEntries(docs) };
+    downloadBlob(new Blob([JSON.stringify(obj)], { type: "application/json" }), `passport_backup_${stamp()}.json`);
+    toast("백업 파일을 다운로드 폴더에 저장했습니다.");
+  }
+}
+$("#sheet").addEventListener("change", async e => {
+  if (e.target.id !== "restoreIn") return;
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  if (screen !== "home") { toast("백업 불러오기는 여행 목록 화면에서 해 주세요."); return; }
+  let obj = null; try { obj = JSON.parse(await f.text()); } catch (err) {}
+  if (!obj || obj.app !== "passport" || !obj.docs) { toast("이 앱의 백업 파일이 아닙니다."); return; }
+  const entries = Object.entries(obj.docs), nTrip = entries.filter(([k]) => k.startsWith("t_")).length;
+  closeSheet();
+  const a = await ask({ title: "백업을 불러올까요?", body: `여행 <b>${nTrip}개</b>가 들어 있습니다. 같은 여행은 백업 내용으로 바뀌고, 지금 폰에만 있는 여행은 그대로 남습니다.`, ok: "불러오기" });
+  if (a !== "ok") return;
+  try { for (const [k, v] of entries) await store.set(k, v); renderTrips(); toast(`여행 ${nTrip}개를 불러왔습니다.`); }
+  catch (err) { renderTrips(); toast("일부를 불러오지 못했습니다. 폰 저장 공간을 확인해 주세요."); }
+});
+$("#setBtn").addEventListener("click", openSettings);
+$("#engineNote").addEventListener("click", e => { if (e.target.closest("[data-openset]")) openSettings(); });
+
+/* ---------- 판독 ---------- */
+function addFiles(files) {
+  const imgs = [...files].filter(f => f.type.startsWith("image/"));
+  if (!imgs.length || !curId) return;
+  imgs.forEach(file => review.push({ id: "r" + uid(), file, name: file.name, url: URL.createObjectURL(file), status: "queued", fields: {}, createdAt: nowIso() }));
+  touch(); showView("scan"); renderReview(); runQueue();
+}
+const wait = ms => new Promise(res => setTimeout(res, ms));
+async function runQueue() {
+  if (running) return;
+  running = true;
+  const g = gen;
+  try {
+    let r;
+    while (g === gen && (r = review.find(x => x.status === "queued"))) {
+      r.status = "reading"; renderReview();
+      try {
+        if (!r.file) r.file = await fileOfPhoto(r);
+        const data = await readPassport(r.file, r);
+        if (g !== gen) break;
+        if (!data || data.isPassport === false) { r.status = "error"; r.error = "여권 신원정보면으로 보이지 않습니다. 다시 찍어 주세요."; }
+        else {
+          const f = {}; FIELDS.forEach(([k]) => f[k] = normField(k, data[k] ?? ""));
+          r.mrz1 = clean(data.mrzLine1); r.mrz2 = clean(data.mrzLine2);
+          r.check = verify(r.mrz2);
+          if (r.check.ok) fillFromMRZ(f, r.mrz1, r.mrz2);
+          r.fields = f; r.issues = (data.issues || "").trim();
+          r.nameGuessed = data.koreanNameSource === "transliterated";
+          r.status = "done"; r.error = "";
+        }
+        touch("p", r.id);
+      } catch (e) {
+        if (g !== gen) break;
+        const code = e && e.code;
+        if (code === "rate_limited" && (r.tries = (r.tries || 0) + 1) <= 3) {
+          r.status = "queued"; renderReview();
+          showNotice("요청이 많아 잠시 기다립니다. 30초 뒤 자동으로 이어서 읽습니다.", true);
+          await wait(30000);
+          hideNotice();
+          continue;
+        }
+        r.status = "error"; r.error = errorCopy(code); touch("p", r.id);
+        if (code === "not_granted") review.filter(x => x.status === "queued").forEach(x => { x.status = "error"; x.error = r.error; });
+      }
+      renderReview();
+    }
+  } finally { running = false; }
+}
+function errorCopy(code) {
+  switch (code) {
+    case "no_mrz": return "여권 아래쪽 두 줄(MRZ)을 찾지 못했습니다. 두 줄이 잘리지 않고 반사 없이 크게 보이도록 다시 찍어 주세요.";
+    case "ocr_unavailable": return "글자 인식 모듈을 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 읽기를 눌러 주세요.";
+    case "bad_key": return "API 키가 올바르지 않습니다. 설정에서 키를 확인해 주세요.";
+    case "no_credit": return "API 사용 잔액이 부족합니다. Anthropic 콘솔에서 충전하거나 설정에서 키를 지우고 폰 안 글자 인식을 쓰세요.";
+    case "network": return "인터넷에 연결되지 않아 판독하지 못했습니다. 연결을 확인하고 다시 읽기를 눌러 주세요.";
+    case "api_error": return "Claude API 판독에 실패했습니다. 잠시 뒤 다시 읽기를 눌러 주세요.";
+    case "rate_limited": return "요청이 계속 많습니다. 잠시 뒤 다시 읽기를 눌러 주세요.";
+    case "image_rejected": return "이 사진 형식은 읽을 수 없습니다. JPG나 PNG로 다시 찍어 주세요.";
+    case "images_unavailable": return "이 화면에서는 사진을 보낼 수 없습니다. Chrome에서 열어 주세요.";
+    case "invalid_json": return "판독 결과가 깨졌습니다. 다시 읽기를 눌러 주세요.";
+    default: return "판독하지 못했습니다. 다시 읽기를 눌러 주세요.";
+  }
+}
+
+/* ---------- 편집 폼 ---------- */
+function mrzStatChip(d) {
+  if (!d.mrz2) return `<span class="chip c-idle">MRZ 없음</span>`;
+  const v = verify(d.mrz2);
+  return v.ok ? `<span class="chip c-ok">MRZ 검증 통과</span>` : `<span class="chip c-warn">확인 필요: ${esc(v.bad.join(", "))}</span>`;
+}
+function formHTML(d) {
+  const v = d.mrz2 ? verify(d.mrz2) : null;
+  return `<div class="form">` + FIELDS.map(([k, label, wide]) =>
+    `<label class="fld${wide ? " wide" : ""}"><span>${label}</span><input data-k="${k}" class="${MONO.has(k) ? "mono" : ""}" value="${esc(d[k])}" autocomplete="off" spellcheck="false"${UPPER.has(k) ? ' autocapitalize="characters"' : ""}${DATES.has(k) ? ' placeholder="YYYY-MM-DD"' : ""}${k === "sex" ? ' placeholder="M 또는 F"' : ""}></label>`).join("") +
+    `<details class="mrzbox"${v && !v.ok ? " open" : ""}><summary>MRZ ${v ? (v.ok ? "· 검증 통과" : "· 확인 필요") : "· 선택 입력"}</summary>` +
+    `<label class="fld"><span>MRZ 1행</span><input class="mono" data-mrz="mrz1" value="${esc(d.mrz1)}" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>` +
+    `<label class="fld"><span>MRZ 2행</span><input class="mono" data-mrz="mrz2" value="${esc(d.mrz2)}" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>` +
+    `<p class="hint">MRZ를 고쳐 검증을 통과하면 여권번호·생년월일·만료일 등이 MRZ 값으로 채워집니다.</p></details></div>`;
+}
+function draftFrom(item) { return { ...item.fields, mrz1: item.mrz1 || "", mrz2: item.mrz2 || "" }; }
+function fieldsFrom(d) { const f = {}; FIELDS.forEach(([k]) => f[k] = normField(k, d[k])); return f; }
+
+/* ---------- 판독 결과 카드 ---------- */
+function reviewChips(r) {
+  if (r.status === "queued") return `<span class="chip c-idle">대기 중</span>`;
+  if (r.status === "reading") return `<span class="chip c-idle"><span class="spinner"></span>읽는 중${r.note ? " · " + esc(r.note) : ""}</span>`;
+  if (r.status === "error") return `<span class="chip c-bad">판독 실패</span>`;
+  const f = r.draft || r.fields;
+  return mrzStatChip(r.draft || { mrz2: r.mrz2 }) + expiryChip(f) + (r.nameGuessed ? `<span class="chip c-idle">한글 이름 음역</span>` : "") + (!f.koreanName ? `<span class="chip c-idle">한글 이름 입력 필요</span>` : "");
+}
+function reviewHTML(r) {
+  const done = r.status === "done", f = r.draft || r.fields;
+  let h = `<div class="rhead">${r.url ? `<img class="thumb" src="${esc(r.url)}" alt="">` : `<div class="thumb"></div>`}<div class="rbody">`;
+  if (!done) h += `<div class="cname">${esc(r.name)}</div>`;
+  else h += `<div class="cname">${esc(f.koreanName || "한글 이름 없음")}<span class="cen">${esc(eng(f))}</span></div>` +
+    `<div class="cline">${esc([sexKo(f.sex), f.dateOfBirth, f.nationalityName || f.nationality].filter(Boolean).join(" · ")) || "—"}</div>` +
+    `<div class="cline mono">${esc(f.passportNumber || "여권번호 없음")}${f.dateOfExpiry ? " · 만료 " + esc(f.dateOfExpiry) : ""}</div>`;
+  h += `<div class="chips" data-role="stat">${reviewChips(r)}</div></div></div>`;
+  if (r.status === "error") return h + `<p class="err">${esc(r.error)}</p><div class="efoot"><button class="btn btn-sm" data-act="retry">다시 읽기</button><span class="sp"></span><button class="btn btn-ghost btn-sm danger" data-act="del">삭제</button></div>`;
+  if (!done) return h;
+  if (r.draft) return h + formHTML(r.draft) + `<div class="efoot"><button class="btn btn-primary btn-sm" data-act="save">적용</button><button class="btn btn-sm" data-act="cancel">취소</button></div>`;
+  h += `<div class="rmrz">${esc(r.mrz1 || "MRZ 1행 없음")}\n${esc(r.mrz2 || "MRZ 2행 없음")}</div>`;
+  if (r.issues) h += `<p class="issue">${esc(r.issues)}</p>`;
+  return h + `<div class="efoot"><button class="btn btn-ok btn-sm" data-act="add">${ICON.plus}리스트에 추가</button><button class="btn btn-sm" data-act="edit">${ICON.edit}수정</button><span class="sp"></span><button class="btn btn-ghost btn-sm" data-act="retry">다시 읽기</button><button class="btn btn-ghost btn-sm danger" data-act="del">삭제</button></div>`;
+}
+function keyedRender(box, items, cls, htmlFor, isEditing) {
+  const old = new Map([...box.children].map(e => [e.dataset.id, e]));
+  items.forEach((it, i) => {
+    let el = old.get(it.id); old.delete(it.id);
+    if (!el) { el = document.createElement("div"); el.dataset.id = it.id; }
+    const editing = isEditing(it);
+    if (!(editing && el.dataset.mode === "edit")) { el.innerHTML = htmlFor(it, i); el.dataset.mode = editing ? "edit" : "view"; }
+    el.className = cls(it, editing);
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+  });
+  old.forEach(e => e.remove());
+}
+function renderReview() {
+  const vis = visReview();
+  const done = vis.filter(r => r.status === "done").sort(byKoreanName);
+  const rest = vis.filter(r => r.status !== "done");
+  keyedRender($("#reviewList"), [...done, ...rest], (r, ed) => "card rcard" + (ed ? " editing" : ""), r => reviewHTML(r), r => !!r.draft);
+  $("#tips").hidden = vis.length > 0;
+  $("#reviewHead").hidden = vis.length === 0;
+  refreshMeta();
+}
+
+/* ---------- 고객 리스트 ---------- */
+function custItems() {
+  const fresh = [...edits.entries()].filter(([id, d]) => d.isNew && !customers.some(c => c.id === id)).map(([id]) => ({ id, fields: {}, isNew: true }));
+  return [...fresh, ...sortedCustomers()];
+}
+function rowHTML(c, no) {
+  const f = c.fields;
+  const extra = expiryChip(f) + (c.manual && !c.mrz2 ? `<span class="chip c-idle">직접 입력</span>` : c.mrz2 && !verify(c.mrz2).ok ? `<span class="chip c-warn">MRZ 확인 필요</span>` : "") + (c.excluded ? `<span class="chip c-idle">가입신청 제외</span>` : "");
+  return `<div class="inc"><input type="checkbox" data-act="inc" aria-label="가입신청 포함"${c.excluded ? "" : " checked"}></div>` +
+    `<div class="cno">${no}</div>` +
+    `<div class="cbody" data-act="info" role="button" tabindex="0"><div class="cname">${esc(f.koreanName || "한글 이름 없음")}<span class="cen">${esc(eng(f))}</span></div>` +
+    `<div class="cline">${esc([sexKo(f.sex), f.dateOfBirth, f.nationalityName || f.nationality].filter(Boolean).join(" · ")) || "—"}</div>` +
+    `<div class="cline mono">${esc(f.passportNumber || "여권번호 없음")}${f.dateOfExpiry ? " · 만료 " + esc(f.dateOfExpiry) : ""}</div>` +
+    `<div class="chips">${extra}</div></div>` +
+    `<div class="cact"><button class="icon-btn sm danger" data-act="del" aria-label="고객 삭제">${ICON.trash}</button><button class="icon-btn sm" data-act="info" aria-label="고객 정보창">${ICON.info}</button></div>`;
+}
+function editRowHTML(c, d) {
+  return `<div class="ehead"><strong>${d.isNew ? "새 고객 직접 추가" : esc(dispName(d)) + " 수정"}</strong><span class="chips" data-role="stat">${d.mrz2 ? mrzStatChip(d) : ""}</span></div>` + formHTML(d) +
+    `<div class="efoot"><button class="btn btn-primary btn-sm" data-act="save">적용</button><button class="btn btn-sm" data-act="cancel">취소</button><span class="sp"></span>${d.isNew ? "" : `<button class="btn btn-ghost btn-sm danger" data-act="del">고객 삭제</button>`}</div>`;
+}
+function renderCustomers() {
+  const items = custItems();
+  const numbers = new Map(); let n = 0;
+  items.forEach(c => { if (!c.isNew) numbers.set(c.id, ++n); });
+  keyedRender($("#custList"), items,
+    (c, ed) => "crow" + (ed ? " editing" : "") + (c.excluded && !ed ? " excluded" : ""),
+    c => edits.has(c.id) ? editRowHTML(c, edits.get(c.id)) : rowHTML(c, numbers.get(c.id)),
+    c => edits.has(c.id));
+  const total = customers.length, inc = customers.filter(c => !c.excluded).length;
+  $("#custCard").hidden = items.length === 0;
+  $("#custEmpty").hidden = items.length > 0;
+  $("#custMeta").textContent = `정리 기준일 ${todayStr()} · 총 ${total}명`;
+  $("#selMeta").textContent = `${inc}/${total}명 포함`;
+  const all = $("#allChk"); all.checked = total > 0 && inc === total; all.indeterminate = inc > 0 && inc < total;
+  renderIns();
+  refreshMeta();
+}
+
+/* ---------- 가입신청 리스트 ---------- */
+function renderIns() {
+  const items = insItems(), ex = customers.length - items.length;
+  $("#insMeta").textContent = `작성일 ${todayStr()} · ${items.length}명${ex ? ` (제외 ${ex}명)` : ""}`;
+  const p = periodText();
+  $("#insSum").innerHTML = `<div><span>여행지</span><strong>${trip.dest ? esc(trip.dest) : "<em>미입력</em>"}</strong></div><div><span>여행기간</span><strong>${p ? esc(p) : "<em>미입력</em>"}</strong></div><div><span>인원</span><strong>${items.length}명</strong></div>`;
+  $("#insCard").hidden = !items.length; $("#insEmpty").hidden = !!items.length;
+  const removedN = customers.filter(c => !c.excluded && insRemoved.has(c.id)).length;
+  $("#insRestore").hidden = !removedN;
+  $("#insRestore").innerHTML = removedN ? `가입신청 명단에서 삭제한 ${removedN}명<button class="btn btn-ghost btn-sm" data-insrestore>모두 되돌리기</button>` : "";
+  $("#insTable").innerHTML = `<thead><tr><th></th><th>번호</th><th>이름</th><th>생년월일</th><th>성별</th><th>여행지</th><th>여행기간</th></tr></thead><tbody>` +
+    items.map((c, i) => `<tr><td class="del"><button class="icon-btn sm danger" data-insdel="${esc(c.id)}" aria-label="가입신청 명단에서 삭제">${ICON.close}</button></td><td class="num">${i + 1}</td><td class="kn">${esc(dispName(c.fields))}</td><td class="mono">${esc(c.fields.dateOfBirth) || "—"}</td><td>${esc(sexKo(c.fields.sex)) || "—"}</td><td>${esc(trip.dest) || "—"}</td><td>${esc(p) || "—"}</td></tr>`).join("") + `</tbody>`;
+}
+
+/* ---------- 경고·숫자·하단 버튼 ---------- */
+function warnHTML(items) {
+  const hits = items.filter(it => { const s = expiryState(it.fields.dateOfExpiry); return s === "soon" || s === "expired"; });
+  if (!hits.length) return "";
+  return `<strong>⚠ 정리 기준일(${todayStr()}) 기준 여권 만료일이 6개월 미만인 고객 ${hits.length}명</strong>많은 나라가 입국 시 6개월 이상 남은 여권을 요구하니 출국 전 갱신 여부를 확인하세요.<ul>` +
+    hits.map(it => `<li>${esc(dispName(it.fields))} · 만료일 ${esc(it.fields.dateOfExpiry)}${expiryState(it.fields.dateOfExpiry) === "expired" ? " (이미 만료)" : ""}</li>`).join("") + `</ul>`;
+}
+function setWarn(id, html) { const el = $(id); el.innerHTML = html; el.hidden = !html; }
+function refreshMeta() {
+  $("#nScan").textContent = visReview().length || "";
+  $("#nCust").textContent = customers.length || "";
+  $("#nIns").textContent = insItems().length || "";
+  setWarn("#warnReview", warnHTML(visReview().filter(r => r.status === "done")));
+  setWarn("#warnCust", warnHTML(customers));
+  setWarn("#warnIns", warnHTML(insItems()));
+  updateBar();
+}
+function updateBar() {
+  const bar = $("#bar"), inner = $("#barInner");
+  if (screen !== "trip") { bar.hidden = true; return; }
+  bar.hidden = false;
+  let html, cls;
+  if (view === "scan") {
+    const n = readyItems().length;
+    cls = "bar b1";
+    html = `<button class="btn btn-primary" data-bar="build"${n || customers.length ? "" : " disabled"}>${ICON.list}${n ? `고객 리스트 만들기 (${n}명)` : "고객 리스트 보기"}</button>`;
+  } else if (view === "cust") {
+    const none = customers.length === 0;
+    cls = "bar b3";
+    html = `<button class="btn" data-bar="xlsCust"${none || !downloads ? " disabled" : ""}>${ICON.xls}엑셀 출력</button>` +
+      `<button class="btn btn-kakao" data-bar="kakaoCust"${none ? " disabled" : ""}>${ICON.chat}카톡 보내기</button>` +
+      `<button class="btn btn-primary" data-bar="toIns"${none ? " disabled" : ""}>${ICON.right}가입신청서 만들기</button>`;
+  } else {
+    const none = insItems().length === 0;
+    cls = "bar b3";
+    html = `<button class="btn" data-bar="toCust">${ICON.left}고객 리스트 수정</button>` +
+      `<button class="btn" data-bar="xlsIns"${none || !downloads ? " disabled" : ""}>${ICON.xls}엑셀 출력</button>` +
+      `<button class="btn btn-kakao" data-bar="kakaoIns"${none ? " disabled" : ""}>${ICON.chat}카톡 보내기</button>`;
+  }
+  if (inner.dataset.html !== html) { inner.innerHTML = html; inner.dataset.html = html; }
+  bar.className = cls;
+}
+function showView(v) {
+  view = v;
+  $("#v-scan").hidden = v !== "scan"; $("#v-cust").hidden = v !== "cust"; $("#v-ins").hidden = v !== "ins";
+  document.querySelectorAll("#seg button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === v));
+  if (v === "ins") renderIns();
+  updateBar();
+}
+
+/* ---------- 리스트에 추가 ---------- */
+async function complete(items) {
+  let added = 0;
+  for (const r of items) {
+    let id = docId(r.fields);
+    if (id.length < 4) id = "c" + uid();
+    const existing = customers.find(c => c.id === id);
+    if (existing) {
+      const a = await ask({ title: "이미 리스트에 있는 여권번호입니다", body: `<b>${esc(dispName(existing.fields))}</b> 님 정보를 새로 판독한 내용으로 바꿀까요?`, ok: "새 정보로 바꾸기" });
+      if (a !== "ok") continue;
+    }
+    const now = nowIso();
+    const data = { fields: { ...r.fields }, mrz1: r.mrz1 || "", mrz2: r.mrz2 || "", excluded: existing ? !!existing.excluded : false, manual: false, photoId: r.id, savedAt: existing?.savedAt || now, updatedAt: now };
+    if (existing) {
+      if (existing.photoId && existing.photoId !== r.id) removePhoto(existing.photoId);
+      Object.assign(existing, data);
+    } else customers.push({ id, ...data });
+    r.custId = id; touch("p", r.id); touch("c", id); added++;
+  }
+  renderReview(); renderCustomers();
+  return added;
+}
+async function buildList() {
+  const ready = readyItems();
+  const added = ready.length ? await complete(ready) : 0;
+  showView("cust"); window.scrollTo({ top: 0, behavior: "smooth" });
+  const vis = visReview();
+  const left = vis.filter(r => r.status === "done").length;
+  const busy = vis.filter(r => r.status === "queued" || r.status === "reading").length;
+  const msg = [];
+  if (added) msg.push(`고객 ${added}명을 리스트에 넣었습니다 (저장을 눌러 주세요)`);
+  if (left) msg.push(`MRZ 확인이 필요한 ${left}건은 판독 탭에 남아 있습니다`);
+  if (busy) msg.push(`${busy}건은 아직 판독 중입니다`);
+  if (msg.length) toast(msg.join(" · "));
+}
+
+/* ---------- 이벤트: 판독 결과 ---------- */
+$("#reviewList").addEventListener("click", async e => {
+  const btn = e.target.closest("[data-act]"); if (!btn) return;
+  const row = btn.closest("[data-id]"), r = review.find(x => x.id === row.dataset.id); if (!r) return;
+  const act = btn.dataset.act;
+  if (act === "add") {
+    if (!(r.check && r.check.ok)) {
+      const a = await ask({ title: "MRZ 검증을 통과하지 못한 여권입니다", body: "여권번호·생년월일 등이 틀렸을 수 있습니다. 그대로 고객 리스트에 넣을까요?", ok: "그대로 넣기", alt: "먼저 수정하기" });
+      if (a === "alt") { r.draft = draftFrom(r); renderReview(); return; }
+      if (a !== "ok") return;
+    }
+    if (await complete([r])) toast(`${dispName(r.fields)} 님을 고객 리스트에 넣었습니다.`);
+  } else if (act === "edit") { r.draft = draftFrom(r); renderReview(); row.querySelector("input")?.focus(); }
+  else if (act === "cancel") { r.draft = null; renderReview(); }
+  else if (act === "save") {
+    const d = r.draft; r.fields = fieldsFrom(d); r.mrz1 = clean(d.mrz1); r.mrz2 = clean(d.mrz2); r.check = verify(r.mrz2); r.nameGuessed = false; r.draft = null;
+    touch("p", r.id); renderReview(); toast("수정했습니다.");
+  } else if (act === "retry") { r.status = "queued"; r.error = ""; r.tries = 0; r.draft = null; touch("p", r.id); renderReview(); runQueue(); }
+  else if (act === "del") { removePhoto(r.id); renderReview(); toast("사진을 뺐습니다. 저장을 눌러야 최종 반영됩니다."); }
+});
+
+/* ---------- 이벤트: 고객 리스트 ---------- */
+function focusRow(id) {
+  const row = $("#custList").querySelector(`[data-id="${CSS.escape(id)}"]`);
+  if (row) { row.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => row.querySelector("input[data-k]")?.focus({ preventScroll: true }), 300); }
+}
+function startEdit(id) {
+  const c = customers.find(x => x.id === id); if (!c) return;
+  edits.set(id, draftFrom(c)); renderCustomers(); focusRow(id);
+}
+function applyCustomer(id) {
+  const d = edits.get(id), c = customers.find(x => x.id === id);
+  const fields = fieldsFrom(d);
+  if (!fields.koreanName && !fields.surname) { toast("한글 이름이나 영문 성을 입력해 주세요."); return; }
+  const now = nowIso();
+  const data = { fields, mrz1: clean(d.mrz1), mrz2: clean(d.mrz2), excluded: c ? !!c.excluded : false, manual: c ? !!c.manual : true, photoId: c ? c.photoId || "" : "", savedAt: c?.savedAt || now, updatedAt: now };
+  if (c) Object.assign(c, data); else customers.push({ id, ...data });
+  edits.delete(id); touch("c", id); renderCustomers();
+  toast(d.isNew ? "고객을 넣었습니다. 저장을 눌러 주세요." : "수정했습니다. 저장을 눌러 주세요.");
+}
+async function deleteCustomer(id) {
+  const c = customers.find(x => x.id === id);
+  if (!c) { if (edits.has(id)) { edits.delete(id); renderCustomers(); } return false; }
+  const a = await ask({
+    title: "고객을 삭제할까요?",
+    body: `<b>${esc(dispName(c.fields))}</b> 님을 고객 리스트와 가입신청 명단에서 뺍니다.${c.photoId ? " 이 고객의 여권 사진도 함께 지워집니다." : ""}<br>맨 위 저장을 누르면 최종 반영됩니다.`,
+    ok: "삭제", danger: true
+  });
+  if (a !== "ok") return false;
+  customers = customers.filter(x => x !== c); edits.delete(id); insRemoved.delete(id);
+  if (c.photoId) removePhoto(c.photoId);
+  touch(); renderCustomers(); renderReview();
+  toast("삭제했습니다. 저장을 눌러야 최종 반영됩니다.");
+  return true;
+}
+function setIncluded(list, on) {
+  list.filter(c => !!c.excluded === on).forEach(c => { c.excluded = !on; touch("c", c.id); });
+  if (on) list.forEach(c => insRemoved.delete(c.id));
+  touch(); renderCustomers();
+}
+$("#custList").addEventListener("click", e => {
+  const btn = e.target.closest("[data-act]"); if (!btn || btn.dataset.act === "inc") return;
+  const id = btn.closest("[data-id]").dataset.id, act = btn.dataset.act;
+  if (act === "info") openInfo(id);
+  else if (act === "edit") startEdit(id);
+  else if (act === "cancel") { edits.delete(id); renderCustomers(); }
+  else if (act === "save") applyCustomer(id);
+  else if (act === "del") deleteCustomer(id);
+});
+$("#custList").addEventListener("change", e => {
+  if (e.target.dataset.act !== "inc") return;
+  const c = customers.find(x => x.id === e.target.closest("[data-id]").dataset.id);
+  if (c) setIncluded([c], e.target.checked);
+});
+$("#allChk").addEventListener("change", e => setIncluded(customers, e.target.checked));
+$("#addBtn").addEventListener("click", () => {
+  const id = "m" + uid();
+  edits.set(id, { isNew: true, mrz1: "", mrz2: "", nationality: "KOR", nationalityName: "대한민국" });
+  showView("cust"); renderCustomers(); focusRow(id);
+});
+
+/* ---------- 편집 입력 공통 ---------- */
+function draftCtx(el) {
+  const row = el.closest("[data-id]"); if (!row) return null;
+  const id = row.dataset.id;
+  if (row.parentElement.id === "reviewList") { const r = review.find(x => x.id === id); return r && r.draft ? { row, d: r.draft, chips: () => reviewChips(r) } : null; }
+  const d = edits.get(id); return d ? { row, d, chips: () => d.mrz2 ? mrzStatChip(d) : "" } : null;
+}
+function onInput(e) {
+  const t = e.target; if (t.tagName !== "INPUT" || t.type === "checkbox" || t.type === "file") return;
+  const cx = draftCtx(t); if (!cx) return;
+  if (t.dataset.k) cx.d[t.dataset.k] = t.value;
+  if (t.dataset.mrz) cx.d[t.dataset.mrz] = clean(t.value);
+  const st = cx.row.querySelector('[data-role="stat"]'); if (st) st.innerHTML = cx.chips();
+}
+function onChange(e) {
+  const t = e.target; if (!t.dataset || !t.dataset.mrz) return;
+  const cx = draftCtx(t); if (!cx) return;
+  if (verify(cx.d.mrz2).ok) {
+    fillFromMRZ(cx.d, cx.d.mrz1, cx.d.mrz2);
+    cx.row.querySelectorAll("input[data-k]").forEach(inp => { inp.value = cx.d[inp.dataset.k] || ""; });
+    const st = cx.row.querySelector('[data-role="stat"]'); if (st) st.innerHTML = cx.chips();
+    toast("MRZ 검증 통과 · MRZ 값으로 채웠습니다.");
+  }
+}
+["#reviewList", "#custList"].forEach(s => { $(s).addEventListener("input", onInput); $(s).addEventListener("change", onChange); });
+
+/* ---------- 시트 (고객 정보창 등) ---------- */
+function openSheet(html, ctx) {
+  $("#sheet").innerHTML = `<div class="grip"></div>` + html;
+  sheetCtx = ctx;
+  $("#sheet").hidden = false; $("#sheetBack").hidden = false;
+  document.body.style.overflow = "hidden";
+}
+function closeSheet() {
+  $("#sheet").hidden = true; $("#sheetBack").hidden = true; sheetCtx = null;
+  document.body.style.overflow = "";
+}
+$("#sheetBack").addEventListener("click", closeSheet);
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (!$("#dlg").hidden) closeDlg("cancel"); else if (!$("#sheet").hidden) closeSheet();
+});
+function openInfo(id) {
+  const c = customers.find(x => x.id === id); if (!c) return;
+  const f = c.fields, p = periodText(), ph = c.photoId && review.find(r => r.id === c.photoId);
+  const rows = [["성별", sexKo(f.sex)], ["생년월일", f.dateOfBirth, 1], ["국적", [f.nationalityName, f.nationality].filter(Boolean).join(" · ")], ["여권번호", f.passportNumber, 1],
+    ["발급일", f.dateOfIssue, 1], ["만료일", f.dateOfExpiry, 1], ["발급기관", f.issuingAuthority], ["출생지", f.placeOfBirth], ["여행", tripName(trip)], ["여행기간", p], ["가입신청", c.excluded ? "제외" : insRemoved.has(c.id) ? "명단에서 삭제됨" : "포함"]];
+  openSheet(
+    `<div class="shead"><div><div class="sname">${esc(f.koreanName || "한글 이름 없음")}</div><div class="sen">${esc(eng(f))}</div></div><button class="icon-btn" data-sheet="close" aria-label="닫기">${ICON.close}</button></div>` +
+    `<div class="chips">${c.mrz2 ? mrzStatChip(c) : ""}${expiryChip(f)}</div>` +
+    (ph && ph.url ? `<img class="pimg" src="${esc(ph.url)}" alt="여권 사진">` : "") +
+    `<dl class="sdl">${rows.map(([k, v, m]) => `<dt>${k}</dt><dd class="${m ? "mono" : ""}">${esc(v) || "—"}</dd>`).join("")}</dl>` +
+    `<div class="sacts"><button class="btn" data-sheet="edit">${ICON.edit}수정</button><button class="btn btn-kakao" data-sheet="kakao">${ICON.chat}카톡 공유</button></div>` +
+    `<div class="efoot" style="justify-content:center"><button class="btn btn-ghost btn-sm danger" data-sheet="del">${ICON.trash}고객 삭제</button></div>`,
+    { type: "info", id });
+}
+$("#sheet").addEventListener("click", async e => {
+  const btn = e.target.closest("[data-sheet]"); if (!btn || !sheetCtx) return;
+  const act = btn.dataset.sheet, ctx = sheetCtx;
+  if (act === "close") return closeSheet();
+  if (ctx.type === "info") {
+    const c = customers.find(x => x.id === ctx.id); if (!c) return closeSheet();
+    if (act === "edit") { closeSheet(); showView("cust"); startEdit(c.id); }
+    else if (act === "kakao") openShare(`${dispName(c.fields)} 고객 정보`, personText(c), null);
+    else if (act === "del") { if (await deleteCustomer(c.id)) closeSheet(); }
+  } else if (ctx.type === "trip") {
+    if (act === "tapply") {
+      const root = $("#editForm"), t = readTF(root);
+      if (!checkTF(t, root)) return;
+      Object.assign(trip, t); touch(); renderTripSum(); renderIns(); closeSheet();
+      toast("여행 정보를 바꿨습니다. 저장을 눌러 주세요.");
+    } else if (act === "tdel") { closeSheet(); await deleteTrip(curId); }
+  } else if (ctx.type === "settings") {
+    await settingsAct(act);
+  } else if (ctx.type === "share") {
+    if (act === "text") shareText(ctx.title, ctx.text);
+    else if (act === "file") shareFile(ctx.title, ctx.makeFile);
+    else if (act === "copy") copyFallback(ctx.text);
+  }
+});
+
+/* ---------- 카톡 보내기 ---------- */
+function tripLines() {
+  const p = periodText();
+  return [trip.title ? `여행: ${trip.title}` : "", trip.group ? `단체: ${trip.group}` : "", trip.dest ? `여행지: ${trip.dest}` : "", p ? `여행기간: ${p}` : "", trip.flight ? `항공편·기타:\n${trip.flight}` : ""].filter(Boolean);
+}
+function personText(c) {
+  const f = c.fields, p = periodText();
+  return [`[여행 고객 정보]`, `이름: ${dispName(f)}${f.koreanName && eng(f) ? ` (${eng(f)})` : ""}`, `성별: ${sexKo(f.sex) || "-"}`, `생년월일: ${f.dateOfBirth || "-"}`,
+    `국적: ${f.nationalityName || f.nationality || "-"}`, `여권번호: ${f.passportNumber || "-"}`, `여권 발급일: ${f.dateOfIssue || "-"}`, `여권 만료일: ${f.dateOfExpiry || "-"}`,
+    trip.title ? `여행: ${trip.title}` : "", trip.dest ? `여행지: ${trip.dest}` : "", p ? `여행기간: ${p}` : "",
+    ["soon", "expired"].includes(expiryState(f.dateOfExpiry)) ? `\n⚠ 여권 만료일이 6개월 미만입니다. 출국 전 갱신 여부를 확인해 주세요.` : ""].filter(Boolean).join("\n");
+}
+function customersText() {
+  const list = sortedCustomers();
+  const lines = [`[고객 리스트]`, ...tripLines(), `정리 기준일: ${todayStr()} · 총 ${list.length}명`, ""];
+  list.forEach((c, i) => {
+    const f = c.fields;
+    lines.push(`${i + 1}. ${dispName(f)}${f.koreanName && eng(f) ? ` (${eng(f)})` : ""} · ${sexKo(f.sex) || "-"} · ${f.dateOfBirth || "-"}${c.excluded ? " [가입 제외]" : ""}`);
+    lines.push(`   여권 ${f.passportNumber || "-"} · 만료 ${f.dateOfExpiry || "-"}`);
+  });
+  const warn = list.filter(c => ["soon", "expired"].includes(expiryState(c.fields.dateOfExpiry)));
+  if (warn.length) lines.push("", `⚠ 여권 만료 6개월 미만: ${warn.map(c => `${dispName(c.fields)}(${c.fields.dateOfExpiry})`).join(", ")}`);
+  return lines.join("\n");
+}
+function insText() {
+  const list = insItems(), p = periodText();
+  const lines = [`[보험 가입 신청 명단]`, trip.title ? `여행: ${trip.title}` : "", trip.group ? `단체: ${trip.group}` : "", `여행지: ${trip.dest || "-"}`, `여행기간: ${p || "-"}`, `인원: ${list.length}명`, ""].filter((x, i) => x || i === 6);
+  list.forEach((c, i) => lines.push(`${i + 1}. ${dispName(c.fields)} · ${c.fields.dateOfBirth || "-"} · ${sexKo(c.fields.sex) || "-"}`));
+  return lines.join("\n");
+}
+function openShare(title, text, makeFile) {
+  openSheet(
+    `<div class="shead"><div><div class="sname" style="font-size:1.12rem">카카오톡으로 보내기</div><div class="sen">${esc(title)}</div></div><button class="icon-btn" data-sheet="close" aria-label="닫기">${ICON.close}</button></div>` +
+    `<textarea class="share-ta" id="shareTa" readonly>${esc(text)}</textarea>` +
+    `<div class="sacts${makeFile ? "" : " one"}"><button class="btn btn-kakao" data-sheet="text">${ICON.chat}텍스트로 보내기</button>${makeFile ? `<button class="btn" data-sheet="file">${ICON.xls}엑셀 파일로 보내기</button>` : ""}</div>` +
+    `<div class="efoot" style="justify-content:center;margin-top:8px"><button class="btn btn-ghost btn-sm" data-sheet="copy">${ICON.copy}내용 복사</button></div>` +
+    `<p class="sp-note">공유 창에서 카카오톡을 고른 뒤 보낼 대화방을 선택하세요. 공유 창이 뜨지 않으면 내용이 복사되니 카카오톡 대화방에 붙여넣으면 됩니다.</p>`,
+    { type: "share", title, text, makeFile });
+}
+function shareText(title, text) {
+  if (navigator.share) navigator.share({ title, text }).catch(err => { if (!err || err.name !== "AbortError") copyFallback(text); });
+  else copyFallback(text);
+}
+function shareFile(title, makeFile) {
+  let file = null; try { file = makeFile(); } catch (e) {}
+  const msg = "이 화면에서는 파일 공유가 막혀 있습니다. 엑셀 출력으로 저장한 뒤 카카오톡에서 파일로 첨부해 주세요.";
+  if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] }))
+    navigator.share({ title, files: [file] }).catch(err => { if (!err || err.name !== "AbortError") toast(msg); });
+  else toast(msg);
+}
+async function copyFallback(text) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+  if (!ok) { const ta = $("#shareTa"); if (ta) { try { ta.focus(); ta.select(); ok = document.execCommand("copy"); } catch (e) {} } }
+  toast(ok ? "내용을 복사했습니다. 카카오톡 대화방에 붙여넣으세요." : "복사가 막혀 있습니다. 위 내용을 길게 눌러 복사해 주세요.");
+}
+
+/* ---------- 엑셀 ---------- */
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const CUST_COLS = ["번호","한글 이름","성 (영문)","이름 (영문)","성별","생년월일","국적 코드","국적","여권번호","발급일","만료일","만료 경고","발급국 코드","발급기관","개인번호","출생지","가입신청","MRZ 검증","MRZ 1행","MRZ 2행"];
+function stamp() { const d = new Date(); return `${d.getFullYear()}${pad2(d.getMonth()+1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}`; }
+const safeName = s => (s || "").replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+function metaRows(label) {
+  return [[label], ["여행제목", trip.title], ["여행단체", trip.group], ["여행지", trip.dest], ["여행기간", periodText()], ["항공편·기타", trip.flight], ["작성일", todayStr()], []];
+}
+function workbookBlob(aoa, headerRow, widths, sheetName) {
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = widths.map(w => ({ wch: w }));
+  if (aoa.length - 1 > headerRow) ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: headerRow, c: 0 }, e: { r: aoa.length - 1, c: widths.length - 1 } }) };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  return new Blob([XLSX.write(wb, { type: "array", bookType: "xlsx" })], { type: XLSX_TYPE });
+}
+function custBlob() {
+  const rows = sortedCustomers().map((c, i) => {
+    const f = c.fields, ex = expiryState(f.dateOfExpiry), chk = c.mrz2 ? verify(c.mrz2) : null;
+    return [i + 1, f.koreanName, f.surname, f.givenNames, sexKo(f.sex), f.dateOfBirth, f.nationality, f.nationalityName, f.passportNumber,
+      f.dateOfIssue, f.dateOfExpiry, ex === "expired" ? "여권 만료" : ex === "soon" ? "만료 6개월 미만" : "",
+      f.issuingCountry, f.issuingAuthority, f.personalNumber, f.placeOfBirth, c.excluded ? "제외" : "포함",
+      chk ? (chk.ok ? "통과" : "확인 필요(" + chk.bad.join(", ") + ")") : "직접 입력", c.mrz1, c.mrz2];
+  });
+  const meta = metaRows("고객 리스트");
+  return workbookBlob([...meta, CUST_COLS, ...rows], meta.length, CUST_COLS.map(c => /MRZ \d행/.test(c) ? 48 : c === "발급기관" ? 22 : c === "번호" ? 6 : c === "만료 경고" || c === "MRZ 검증" ? 16 : 13), "고객리스트");
+}
+function insBlob() {
+  const p = periodText();
+  const rows = insItems().map((c, i) => [i + 1, dispName(c.fields), c.fields.dateOfBirth, sexKo(c.fields.sex), trip.dest, p]);
+  const meta = metaRows("보험 가입 신청 명단");
+  return workbookBlob([...meta, ["번호","이름","생년월일","성별","여행지","여행기간"], ...rows], meta.length, [10, 16, 13, 6, 22, 30], "보험가입신청");
+}
+const fname = prefix => `${prefix}${safeName(tripName(trip)) ? "_" + safeName(tripName(trip)) : ""}_${stamp()}.xlsx`;
+const fileOf = (blob, prefix) => new File([blob], fname(prefix), { type: XLSX_TYPE });
+async function saveXlsx(makeBlob, prefix) {
+  if (typeof XLSX === "undefined") { toast("엑셀 모듈을 불러오지 못했습니다. 페이지를 새로 고쳐 주세요."); return; }
+  try {
+    await downloads.save({ filename: fname(prefix), data: makeBlob() });
+    toast("엑셀 파일을 다운로드 폴더에 저장했습니다.");
+  } catch (e) { toast(e && e.code === "declined" ? "저장을 취소했습니다." : "저장하지 못했습니다. 다시 시도해 주세요."); }
+}
+async function askTrip() {
+  if (trip.dest && trip.start && trip.end) return true;
+  const a = await ask({ title: "여행 정보가 비어 있습니다", body: "여행지나 여행일정이 비어 있습니다. 그대로 엑셀로 출력할까요?", ok: "그대로 출력", alt: "여행 정보 입력" });
+  if (a === "ok") return true;
+  if (a === "alt") openTripEdit();
+  return false;
+}
+
+/* ---------- 하단 버튼·탭 ---------- */
+$("#barInner").addEventListener("click", async e => {
+  const b = e.target.closest("[data-bar]"); if (!b || b.disabled) return;
+  const a = b.dataset.bar;
+  const hasXlsx = typeof XLSX !== "undefined";
+  if (a === "build") buildList();
+  else if (a === "toIns") {
+    if (edits.size && (await ask({ title: "적용하지 않은 수정 내용이 있습니다", body: "수정 중인 고객 정보는 반영되지 않습니다. 그대로 가입신청 명단으로 갈까요?", ok: "그대로 가기" })) !== "ok") return;
+    showView("ins"); window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  else if (a === "toCust") { showView("cust"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  else if (a === "xlsCust") saveXlsx(custBlob, "고객리스트");
+  else if (a === "xlsIns") { if (await askTrip()) saveXlsx(insBlob, "보험가입신청"); }
+  else if (a === "kakaoCust") openShare("고객 리스트", customersText(), hasXlsx ? () => fileOf(custBlob(), "고객리스트") : null);
+  else if (a === "kakaoIns") openShare("보험 가입 신청 명단", insText(), hasXlsx ? () => fileOf(insBlob(), "보험가입신청") : null);
+});
+$("#seg").addEventListener("click", e => {
+  const b = e.target.closest("[data-view]"); if (!b) return;
+  if (b.dataset.view === "cust" && readyItems().length) buildList();
+  else showView(b.dataset.view);
+});
+$("#v-ins").addEventListener("click", async e => {
+  const d = e.target.closest("[data-insdel]");
+  if (d) {
+    const c = customers.find(x => x.id === d.dataset.insdel); if (!c) return;
+    const a = await ask({ title: "가입신청 명단에서 삭제할까요?", body: `<b>${esc(dispName(c.fields))}</b> 님을 가입신청 명단에서만 뺍니다. 고객 리스트에는 그대로 남습니다.`, ok: "명단에서 삭제", danger: true });
+    if (a !== "ok") return;
+    insRemoved.add(c.id); touch(); renderIns(); refreshMeta();
+    toast("가입신청 명단에서 삭제했습니다. 저장을 눌러 주세요.");
+    return;
+  }
+  if (e.target.closest("[data-insrestore]")) {
+    insRemoved.clear(); touch(); renderIns(); refreshMeta();
+    toast("삭제한 명단을 되돌렸습니다.");
+  }
+});
+$("#camIn").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
+$("#galIn").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
+
+/* ---------- 기타 ---------- */
+let tt;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), msg.length > 30 ? 4500 : 2800); }
+function showNotice(msg, info) { const n = $("#notice"); n.textContent = msg; n.className = "notice" + (info ? " info" : ""); n.hidden = false; }
+function hideNotice() { const n = $("#notice"); n.hidden = true; n.textContent = ""; }
+
+async function init() {
+  renderHomeForm(); renderTrips(); updateBar(); updateEngineNote();
+  try { store = await idbStore(); } catch (e) { store = localStore(); }
+  await migrate(); renderTrips(); updateEngineNote(); updateBar();
+}
+init();
+})();
+</script>
+</body>
+</html>
